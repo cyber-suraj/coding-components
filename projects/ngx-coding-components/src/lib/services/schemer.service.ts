@@ -171,20 +171,15 @@ export class SchemerService {
       }
     } else if (varCoding.sourceType === 'CONCAT_CODE') {
       if (sources.length > 0) {
-        const codes: (number | 'INVALID' | 'INTENDED_INCOMPLETE' | 'x')[][] = [];
+        const codes: (CodeData['id'] | 'x')[][] = [];
         const partialCredit = varCoding.sourceParameters?.processing?.some(p => partialCreditOptions.includes(p));
+        const sourceCodings = sources.map(id => this.codingScheme?.variableCodings.find(coding => coding.id === id));
         let totalCodesCount = 0;
-        sources.forEach((s: string) => {
-          if (this.codingScheme) {
-            const coding = this.codingScheme.variableCodings.find(
-              v => v.id === s
-            );
-            const sourceCodes: (number | 'INVALID' | 'INTENDED_INCOMPLETE' | 'x')[] =
-              coding ? (coding.codes || []).map(c => c.id) : [];
-            totalCodesCount += sourceCodes.length;
-            if (coding && partialCredit) sourceCodes.push('x');
-            codes.push(sourceCodes);
-          }
+        sourceCodings.forEach(coding => {
+          const sourceCodes: (CodeData['id'] | 'x')[] = (coding?.codes || []).map(code => code.id);
+          totalCodesCount += sourceCodes.length;
+          if (coding && partialCredit) sourceCodes.push('x');
+          codes.push(sourceCodes);
         });
         let resultArray: string[] = [];
         if (totalCodesCount < 10) {
@@ -203,8 +198,18 @@ export class SchemerService {
             }
           });
         }
-        if (partialCredit) {
-          resultArray = resultArray.filter(value => value.split(DeriveConcatDelimiter).some(code => code !== 'x'));
+        if (partialCredit && resultArray.length > 0) {
+          const regularCodesBySource = sourceCodings.map(coding => {
+            const regularCodes = coding?.codes?.filter(code => (
+              code.type !== 'INTENDED_INCOMPLETE' && code.id !== 'INTENDED_INCOMPLETE' && code.id !== 'INVALID'
+            ));
+            return new Set(regularCodes?.map(code => String(code.id)));
+          });
+          resultArray = resultArray.filter(value => {
+            const parts = value.split(DeriveConcatDelimiter);
+            if (!parts.includes('x')) return true;
+            return parts.length === sources.length && parts.some((part, i) => regularCodesBySource[i].has(part));
+          });
           if (varCoding.sourceParameters?.processing?.includes('SORT')) {
             resultArray = [...new Set(resultArray.map(value => value.split(DeriveConcatDelimiter)
               .sort().join(DeriveConcatDelimiter)))];

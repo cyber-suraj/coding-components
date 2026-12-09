@@ -1,4 +1,5 @@
 import { computed } from '@angular/core';
+import { CodingScheme } from '@iqbspecs/coding-scheme';
 import {
   CodeData,
   CodeType,
@@ -438,6 +439,41 @@ describe('SchemerService', () => {
       const values = (info as unknown as { values: { value: string }[] }).values.map(v => v.value);
       // combinations: 1-3 and 2-3 (delimiter from @iqbspecs), so at least two entries
       expect(values.length).toBeGreaterThanOrEqual(2);
+    });
+
+    (['INTENDED_INCOMPLETE', 'RESIDUAL_AUTO'] as const).forEach(type => {
+      it(`should match the derivation for code 11 from ${type} beside an unreached source`, () => {
+        const first: VariableCodingData = { id: 'a', sourceType: 'BASE', codes: [{ id: 11, type }] };
+        const second: VariableCodingData = {
+          id: 'b', sourceType: 'BASE', codes: [{ id: 11, type: 'RESIDUAL_AUTO' }]
+        };
+        const derived: VariableCodingData = {
+          id: 'd',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['a', 'b'],
+          sourceParameters: { processing: ['TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL'] }
+        };
+        const variableCodings = [first, second, derived];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        const suggestions = service.getVarInfoByCoding(derived)?.values?.map(v => v.value);
+        const result = CodingSchemeFactory.code([
+          { id: 'a', value: 'Apfel', status: 'VALUE_CHANGED' },
+          { id: 'b', value: null, status: 'NOT_REACHED' }
+        ], variableCodings).find(response => response.id === 'd');
+
+        if (type === 'INTENDED_INCOMPLETE') {
+          expect(result?.status).toBe('INVALID');
+          expect(suggestions).not.toContain('11_x');
+        } else {
+          expect(result?.value).toBe('11_x');
+          expect(suggestions).toContain('11_x');
+        }
+        expect(suggestions).toContain('11_11');
+        expect(suggestions).toContain('x_11');
+
+        derived.sourceParameters = { processing: ['TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL', 'SORT'] };
+        expect(service.getVarInfoByCoding(derived)?.values?.map(v => v.value)).toContain('11_x');
+      });
     });
 
     it('should retain four-source CONCAT_CODE combinations when partial credit is enabled', () => {
