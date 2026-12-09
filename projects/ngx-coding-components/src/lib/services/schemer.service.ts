@@ -8,6 +8,7 @@ import {
 import {
   CodeData,
   CodeType,
+  SourceProcessingType,
   VariableCodingData
 } from '@iqbspecs/coding-scheme/coding-scheme.interface';
 import {
@@ -38,6 +39,56 @@ interface StoredCopiedCode {
   type: typeof COPIED_CODE_STORAGE_TYPE;
   version: typeof COPIED_CODE_STORAGE_VERSION;
   code: CodeData;
+}
+
+interface ConcatContribution {
+  value: string;
+  regularlyCoded: boolean;
+}
+
+function getConcatContributions(codes: CodeData[]): ConcatContribution[] {
+  return codes.flatMap<ConcatContribution>(code => {
+    if (code.id === null) return [];
+    // An intentionally incomplete fallback keeps its configured ID, including legacy text IDs.
+    if (code.type === 'INTENDED_INCOMPLETE') return [{ value: String(code.id), regularlyCoded: false }];
+    if (code.id === 'INVALID') return [];
+    if (code.id === 'INTENDED_INCOMPLETE' && code.type !== 'RESIDUAL_AUTO') {
+      // A matching rule with this status ID yields code 0 in Responses.
+      return [{ value: '0', regularlyCoded: false }];
+    }
+    return [{ value: String(code.id), regularlyCoded: true }];
+  });
+}
+
+function getConcatCodeValues(
+  sources: (VariableCodingData | undefined)[],
+  processing: SourceProcessingType[] = []
+): string[] {
+  const totalCodes = sources.reduce((count, source) => count + (source?.codes?.length || 0), 0);
+  if (totalCodes >= 10) return [];
+
+  const partialCredit = processing.some(option => partialCreditOptions.includes(option));
+  const placeholder: ConcatContribution = { value: 'x', regularlyCoded: false };
+  let combinations: ConcatContribution[][] = [[]];
+  sources.forEach(source => {
+    const choices = getConcatContributions(source?.codes || []);
+    if (partialCredit && source) choices.push(placeholder);
+    if (choices.length === 1) {
+      combinations.forEach(parts => parts.push(choices[0]));
+    } else {
+      combinations = combinations.flatMap(parts => choices.map(choice => [...parts, choice]));
+    }
+  });
+
+  const sort = processing.includes('SORT');
+  const values = new Set<string>();
+  combinations.forEach(parts => {
+    if (parts.includes(placeholder) && !parts.some(part => part.regularlyCoded)) return;
+    const tokens = parts.map(part => part.value);
+    if (sort) tokens.sort();
+    values.add(tokens.join(DeriveConcatDelimiter));
+  });
+  return [...values];
 }
 
 const getSessionStorage = (): Storage | null => {
@@ -171,50 +222,8 @@ export class SchemerService {
       }
     } else if (varCoding.sourceType === 'CONCAT_CODE') {
       if (sources.length > 0) {
-        const codes: (CodeData['id'] | 'x')[][] = [];
-        const partialCredit = varCoding.sourceParameters?.processing?.some(p => partialCreditOptions.includes(p));
         const sourceCodings = sources.map(id => this.codingScheme?.variableCodings.find(coding => coding.id === id));
-        let totalCodesCount = 0;
-        sourceCodings.forEach(coding => {
-          const sourceCodes: (CodeData['id'] | 'x')[] = (coding?.codes || []).map(code => code.id);
-          totalCodesCount += sourceCodes.length;
-          if (coding && partialCredit) sourceCodes.push('x');
-          codes.push(sourceCodes);
-        });
-        let resultArray: string[] = [];
-        if (totalCodesCount < 10) {
-          codes.forEach(c => {
-            if (resultArray.length > 0) {
-              resultArray = resultArray.flatMap(oldEntry => c
-                .filter(cEntry => cEntry !== null)
-                .map(
-                  cEntry => `${oldEntry}${DeriveConcatDelimiter}${cEntry}`
-                )
-              );
-            } else {
-              resultArray = c
-                .filter(cEntry => cEntry !== null)
-                .map(cEntry => cEntry.toString(10));
-            }
-          });
-        }
-        if (partialCredit && resultArray.length > 0) {
-          const regularCodesBySource = sourceCodings.map(coding => {
-            const regularCodes = coding?.codes?.filter(code => (
-              code.type !== 'INTENDED_INCOMPLETE' && code.id !== 'INTENDED_INCOMPLETE' && code.id !== 'INVALID'
-            ));
-            return new Set(regularCodes?.map(code => String(code.id)));
-          });
-          resultArray = resultArray.filter(value => {
-            const parts = value.split(DeriveConcatDelimiter);
-            if (!parts.includes('x')) return true;
-            return parts.length === sources.length && parts.some((part, i) => regularCodesBySource[i].has(part));
-          });
-          if (varCoding.sourceParameters?.processing?.includes('SORT')) {
-            resultArray = [...new Set(resultArray.map(value => value.split(DeriveConcatDelimiter)
-              .sort().join(DeriveConcatDelimiter)))];
-          }
-        }
+        const values = getConcatCodeValues(sourceCodings, varCoding.sourceParameters?.processing);
         return <VariableInfoInput>{
           id: varCoding.id,
           alias: varCoding.alias,
@@ -222,7 +231,7 @@ export class SchemerService {
           format: '',
           multiple: false,
           nullable: false,
-          values: resultArray.map(
+          values: values.map(
             r => ({
               value: r,
               label: ''
