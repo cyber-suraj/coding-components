@@ -24,7 +24,7 @@ overrides through `parseOptions` on that same object.
 
 - The Codebook export lets users select all units or only the units shown by the current filter.
 - Coding rules retain AND/OR changes after saving. Changing a derivation method clears options unsupported by the new method.
-- The library requires `@iqb/responses` 5.5.0 or later within major version 5. KaTeX 0.18.2 addresses [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
+- The library requires `@iqb/responses` 5.6.0 or later within major version 5. KaTeX 0.18.2 addresses [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
 
 ## Key Components
 

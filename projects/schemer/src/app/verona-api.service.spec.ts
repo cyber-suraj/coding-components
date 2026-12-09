@@ -235,8 +235,8 @@ describe('VeronaAPIService', () => {
     expect(payload['derivedVariables']).toEqual([]);
     const timestamp = payload['timeStamp'] as string;
     expect(new Date(timestamp).toISOString()).toBe(timestamp);
-    expect(JSON.parse(payload['codingScheme'] as string).version).toBe('3.5');
-    expect(payload['codingSchemeType']).toBe('iqb@3.5');
+    expect(JSON.parse(payload['codingScheme'] as string).version).toBe('3.6');
+    expect(payload['codingSchemeType']).toBe('iqb@3.6');
   });
 
   it('uses the current host list for base sources, including when a later start clears or omits it', () => {

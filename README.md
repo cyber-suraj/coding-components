@@ -66,11 +66,11 @@ incompatible. This dependency change is the reason for the library's major bump.
 The packaged Verona Schemer carries its own editor dependencies and can be
 upgraded independently of other iframe modules.
 
-## Partial credit (Schemer 2.9.0)
+## Partial credit
 
 In the source/derivation parameters of `SUM_SCORE`, `SUM_CODE` and `CONCAT_CODE`,
-two independent options allow displayed source responses or empty invalid source
-responses to contribute to a partially answered task. Both are disabled by
+three independent options allow displayed, empty invalid or unreached source
+responses to contribute to a partially answered task. Each is disabled by
 default. They require at least one regularly coded answer; completely
 unprocessed tasks retain their original status, and pending coding is deferred.
 
@@ -80,10 +80,9 @@ answers; `false` and `0` remain values. Original source responses are preserved.
 The options, descriptions and `x` combinations survive scheme import/export.
 Existing SOLVER policies are unchanged.
 
-This feature requires `@iqbspecs/coding-scheme@3.5.0` and
-`@iqb/responses@5.4.0`, both published on npm. The lockfile resolves published
-registry packages; a fresh `npm ci` installs the release dependencies without
-local sibling checkouts or prepared tarballs.
+The unreached option requires `@iqbspecs/coding-scheme@3.6.0` and
+`@iqb/responses@5.6.0` or compatible later versions. The existing display
+aggregation still applies to tasks with only displayed or unreached sources.
 
 ## Schemer viewport support
 
@@ -467,9 +466,9 @@ The `schemer` UI is also published as a
 [Schemer plugin](https://iqb-specifications.github.io/concepts/plugins/schemer.html).
 
 The development build uses Schemer API 4.0.0, Variable Info 2.1 and plugin
-metadata 3.1. The released Schemer 2.9.0 uses API 3.2.0. Both edit Coding-Scheme
-3.5. The Angular library accepts Variable Info peers from 1.3.x through 1.x
-and from 2.1.x through 2.x and uses Responses 5.5.0 or a compatible 5.x release.
+metadata 3.1 with Coding-Scheme 3.6. The released Schemer 2.9.0 uses API 3.2.0
+and Coding-Scheme 3.5. The Angular library accepts Variable Info peers from 1.3.x through 1.x
+and from 2.1.x through 2.x and uses Responses 5.6.0 or a compatible 5.x release.
 Existing units keep their original spelling and optional extension fields.
 
 The HTML header and the serialized `metadata` in the ready notification carry

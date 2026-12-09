@@ -789,8 +789,8 @@ test('Verona 4.0 metadata and edited schemes follow the published message contra
   expect(changed.derivedVariables).toEqual([]);
   expect(changed.sharedParameters).toBeUndefined();
   expect(changed.dependenciesToCode).toBeUndefined();
-  expect(changed.codingSchemeType).toBe('iqb@3.5');
-  expect(JSON.parse(changed.codingScheme).version).toBe('3.5');
+  expect(changed.codingSchemeType).toBe('iqb@3.6');
+  expect(JSON.parse(changed.codingScheme).version).toBe('3.6');
 });
 
 test('packed srcdoc exchanges API 4 messages from an opaque origin', async ({ page }) => {

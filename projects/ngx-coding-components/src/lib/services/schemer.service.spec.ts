@@ -490,7 +490,11 @@ describe('SchemerService', () => {
       expect((info as unknown as { values: unknown[] }).values.length).toBe(0);
     });
 
-    ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'].forEach(option => {
+    [
+      'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL',
+      'TAKE_EMPTY_AS_ZERO_IF_PARTIAL',
+      'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL'
+    ].forEach(option => {
       it(`should include partial CONCAT_CODE values for ${option} without inventing x_x`, () => {
         const source: VariableCodingData = {
           id: 'zero', sourceType: 'BASE', codes: [{ id: 0, type: 'NO_CREDIT', score: 0 }]

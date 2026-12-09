@@ -36,17 +36,21 @@ describe('rendered partial-credit source parameters', () => {
       await fixture.whenStable();
 
       const element: HTMLElement = fixture.nativeElement;
-      const checkboxIndex = sourceType === 'CONCAT_CODE' ? 1 : 0;
-      const inputs = element.querySelectorAll<HTMLInputElement>('mat-checkbox input');
-      expect(inputs.length).toBe(sourceType === 'CONCAT_CODE' ? 3 : 2);
-      expect(inputs[checkboxIndex].checked).toBeFalse();
-      expect(element.textContent).toContain(sourceType === 'CONCAT_CODE' ? 'durch x ersetzen' : 'als 0 werten');
+      const checkboxes = Array.from(element.querySelectorAll('mat-checkbox'));
+      expect(checkboxes.length).toBe(sourceType === 'CONCAT_CODE' ? 4 : 3);
+      const label = sourceType === 'CONCAT_CODE' ?
+        'Nicht erreichte Quellantworten bei begonnener Bearbeitung durch x ersetzen' :
+        'Nicht erreichte Quellantworten bei begonnener Bearbeitung als 0 werten';
+      const input = checkboxes.find(box => box.textContent?.includes(label))?.querySelector('input');
+      expect(input).toBeDefined();
+      expect(input!.checked).toBeFalse();
       expect(element.textContent).toContain('mindestens eine regulär kodierte Teilantwort');
-      inputs[checkboxIndex].click();
+      input!.click();
       fixture.detectChanges();
-      expect(fixture.componentInstance.data.sourceParameters.processing).toContain('TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL');
+      expect(fixture.componentInstance.data.sourceParameters.processing)
+        .toEqual(['TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL']);
       expect(original.sourceParameters.processing).toEqual([]);
-      inputs[checkboxIndex].click();
+      input!.click();
       fixture.detectChanges();
       expect(fixture.componentInstance.data.sourceParameters.processing).toEqual([]);
       fixture.componentInstance.data.sourceType = 'SOLVER';

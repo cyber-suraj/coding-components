@@ -16,6 +16,7 @@ import {
   RuleMethodParameterCount
 } from '@iqbspecs/coding-scheme';
 import type { VariableInfoInput } from '@iqb/responses/variable-info';
+import { partialCreditOptions } from './source-processing-label';
 import { sourceIds } from './derived-variable-sources';
 import {
   addCode as addCodeOp,
@@ -171,9 +172,7 @@ export class SchemerService {
     } else if (varCoding.sourceType === 'CONCAT_CODE') {
       if (sources.length > 0) {
         const codes: (number | 'INVALID' | 'INTENDED_INCOMPLETE' | 'x')[][] = [];
-        const partialCredit = varCoding.sourceParameters?.processing?.some(p => (
-          p === 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL' || p === 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'
-        ));
+        const partialCredit = varCoding.sourceParameters?.processing?.some(p => partialCreditOptions.includes(p));
         let totalCodesCount = 0;
         sources.forEach((s: string) => {
           if (this.codingScheme) {
