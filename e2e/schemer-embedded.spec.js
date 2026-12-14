@@ -1004,6 +1004,42 @@ test('embedded Schemer hands off the latest input before a host save without wai
     .toHaveValue('Latest input before host save');
 });
 
+test('embedded Schemer distinguishes legacy, ANY and ANY_OPEN after reopening', async ({ page }) => {
+  const variable = { ...makeVariable('marking'), multiple: true };
+  const coding = {
+    ...CodingFactory.createCodingVariable(variable.id),
+    codes: [{
+      id: 41,
+      type: 'NO_CREDIT',
+      score: 0,
+      ruleSets: [
+        { rules: [{ method: 'MATCH', parameters: ['A'] }] },
+        { valueArrayPos: 'ANY_OPEN', rules: [{ method: 'MATCH', parameters: ['B'] }] }
+      ]
+    }]
+  };
+  const start = {
+    ...makeStart([variable]),
+    codingSchemeType: 'iqb@3.5',
+    codingScheme: JSON.stringify({ version: '3.5', variableCodings: [coding] })
+  };
+  const frame = await loadEmbeddedSchemer(page, start);
+  const buttons = frame.locator('code-rules .rule-set-index button');
+  await expect(buttons).toHaveText(['A Bisher', 'A O']);
+  await buttons.first().click();
+  const dialog = frame.getByRole('dialog');
+  await dialog.getByText('Alle vorhandenen Werte müssen passen', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(buttons).toHaveText(['A A', 'A O']);
+  const message = await page.waitForFunction(() => window.received
+    .find(item => item.type === 'vosSchemeChangedNotification'));
+  const { codingScheme } = await message.jsonValue();
+  const sets = JSON.parse(codingScheme).variableCodings[0].codes[0].ruleSets;
+  expect(sets.map(set => set.valueArrayPos)).toEqual(['ANY', 'ANY_OPEN']);
+  const reopened = await loadEmbeddedSchemer(page, { ...start, codingScheme });
+  await expect(reopened.locator('code-rules .rule-set-index button')).toHaveText(['A A', 'A O']);
+});
+
 [
   {
     scope: 'rules within a rule set',

@@ -22,7 +22,9 @@ describe('RuleReferencePipe', () => {
     expect(pipe.transform('ANY_OPEN')).toBe('O');
   });
 
-  it('should return "-" for undefined and other values', () => {
+  it('distinguishes all array values from an unrestricted fragment', () => {
+    expect(pipe.transform('ANY', 'array')).toBe('A');
+    expect(pipe.transform('ANY_OPEN', 'array')).toBe('O');
     expect(pipe.transform(undefined)).toBe('-');
     expect(pipe.transform('ANY')).toBe('-');
   });

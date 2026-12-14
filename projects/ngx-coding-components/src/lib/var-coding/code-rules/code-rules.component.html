@@ -38,7 +38,7 @@
           [matTooltip]="'rule-set.reference.title' | translate"
         >
           A {{ ruleSet.valueArrayPos === undefined ? ('rule-set.reference.legacy-short' | translate) :
-          (ruleSet.valueArrayPos | ruleReference) }}
+          (ruleSet.valueArrayPos | ruleReference: 'array') }}
         </button>
         }
       </div>
