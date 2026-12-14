@@ -48,10 +48,9 @@ interface ConcatContribution {
 
 function getConcatContributions(codes: CodeData[]): ConcatContribution[] {
   return codes.flatMap<ConcatContribution>(code => {
-    if (code.id === null) return [];
+    if (code.id === null || code.id === 'INVALID') return [];
     // An intentionally incomplete fallback keeps its configured ID, including legacy text IDs.
     if (code.type === 'INTENDED_INCOMPLETE') return [{ value: String(code.id), regularlyCoded: false }];
-    if (code.id === 'INVALID') return [];
     if (code.id === 'INTENDED_INCOMPLETE' && code.type !== 'RESIDUAL_AUTO') {
       // A matching rule with this status ID yields code 0 in Responses.
       return [{ value: '0', regularlyCoded: false }];

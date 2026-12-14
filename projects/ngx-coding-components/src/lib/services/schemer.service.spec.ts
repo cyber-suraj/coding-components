@@ -442,6 +442,25 @@ describe('SchemerService', () => {
     });
 
     (['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'] as const).forEach(option => {
+      it(`excludes invalid IDs even on intended incomplete codes for ${option}`, () => {
+        const derived: VariableCodingData = {
+          id: '02',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['02a', '02b'],
+          sourceParameters: { processing: [option] }
+        };
+        const variableCodings: VariableCodingData[] = [
+          { id: '02a', sourceType: 'BASE', codes: [{ id: 'INVALID', type: 'INTENDED_INCOMPLETE' }] },
+          { id: '02b', sourceType: 'BASE', codes: [{ id: 11, type: 'INTENDED_INCOMPLETE' }] },
+          derived
+        ];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        const suggestions = () => service.getVarInfoByCoding(derived)?.values?.map(v => v.value);
+        expect(suggestions()).toEqual(['x_11']);
+        derived.sourceParameters = { processing: [option, 'SORT'] };
+        expect(suggestions()).toEqual(['11_x']);
+      });
+
       it(`suggests the intended incomplete code with x for ${option}`, () => {
         const derived: VariableCodingData = {
           id: '02',

@@ -1898,6 +1898,14 @@ test('embedded Schemer offers and saves partial concatenations for intended inco
     ], saved.variableCodings);
     expect(outputs.find(r => r.id === '02')).toMatchObject({ value: '0_x', status: 'CODING_INCOMPLETE' });
   }
+
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await frame.locator('.var-list-entry').getByText('02a', { exact: true }).click();
+  await frame.getByRole('button', { description: 'Schalte Wert ungültig', exact: true }).click();
+  await frame.locator('.var-list-entry').getByText('02', { exact: true }).click();
+  await frame.getByRole('button', { description: 'Variableninformation / Kodierung generieren' }).click();
+  await expect(dialog.getByRole('option')).toHaveText(["'x_0'"]);
 });
 
 test('embedded Schemer keeps manual processing options after a temporary method change', async ({ page }) => {
