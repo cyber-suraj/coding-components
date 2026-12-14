@@ -245,12 +245,14 @@ Main editor UI.
 | Input | Type | Description |
 | :--- | :--- | :--- |
 | `codingScheme` | `CodingScheme \| null` | The scheme to edit. |
-| `varList` | `VariableInfo[]` | List of available variables. |
+| `varList` | `VariableInfoInput[]` or JSON string | List of available variables. |
 | `userRole` | `'RO' \| 'RW_MINIMAL' \| 'RW_MAXIMAL'` | Editing permissions. |
 
 | Output | Type | Description |
 | :--- | :--- | :--- |
 | `codingSchemeChanged` | `CodingScheme \| null` | Emitted whenever the scheme is modified. |
+
+A typed `@ViewChild(SchemerComponent)` reads `varList` using the host's installed `VariableInfo` generation. For mixed lists or JSON with optional fields, declare the query as `SchemerComponent<VariableInfoInput>`, with `VariableInfoInput` imported from `@iqb/responses/variable-info`.
 
 ## `SchemeCheckerComponent` (`<scheme-checker>`)
 
@@ -297,14 +299,16 @@ Utility to test the coding scheme with dummy values.
 **Inputs**
 
 - `codingScheme: CodingScheme | null`
-- `varList: VariableInfo[]`
+- `varList: VariableInfoInput[]`
 - `userRole: 'RO' | 'RW_MINIMAL' | 'RW_MAXIMAL'`
 
 **Outputs**
 
 - `userRoleChanged: EventEmitter<UserRoleType>`
 - `codingSchemeChanged: EventEmitter<CodingScheme | null>`
-- `varListChanged: EventEmitter<VariableInfo[] | null>`
+- `varListChanged: EventEmitter<LegacyVariableInfo[] | null>` supports existing Variable-Info 1.x handlers. It emits lists with 1.x type and format spellings and supplies defaults for omitted fields.
+- `varListImported: EventEmitter<VariableInfoInput[] | null>` emits the imported data with its original spelling and fields, including 2.1 and mixed lists. Angular hosts that accept both generations should bind this event. Custom-element hosts should also set `variable-import-mode="all"` on the menu element.
+- When a file uses a format outside the 1.x event contract, such as `chem-molecule`, a legacy-only menu displays an import error and keeps the current task.
 
 **Notes**
 
@@ -451,7 +455,7 @@ The steps to publish a new release of the library:
 - **Update version** in `projects/ngx-coding-components/package.json`
 - **Update docs** (this `README.md` and/or `projects/ngx-coding-components/README.md`)
 - **Build** with `build_cc`
-- **Publish** with `npm_publish`
+- **Publish** with `npm run npm_publish_cc`
 
 ---
 
@@ -462,24 +466,49 @@ The steps to publish a new release of the library:
 The `schemer` UI is also published as a
 [Schemer plugin](https://iqb-specifications.github.io/concepts/plugins/schemer.html).
 
-Schemer 2.9.0 uses the [Verona Schemer 3.2.0 message contract](https://github.com/iqb-specifications/plugin-schemer/tree/3.2.0)
-with Variable Info 1.x. The wrapper's `apiVersion` identifies this communication
-contract, independently of the Coding-Scheme 3.5 format stored in `codingScheme`.
-Ready notifications carry the JSON-LD object as a JSON string in `metadata`;
-scheme-change notifications use ISO timestamps and the active host session.
-Start commands require a non-empty session ID; omitted variables default to an
-empty list and configuration is optional. Incoming messages are accepted only
-from the direct parent window, including hosts with an opaque origin. Messages
-from other frames or without a sender are ignored. The Studio `role` extension
-and the existing `variables` extension on scheme-change notifications remain supported.
-The module does not currently emit shared-parameter updates or coding dependencies.
+The development build uses Schemer API 4.0.0, Variable Info 2.1 and plugin
+metadata 3.1. The released Schemer 2.9.0 uses API 3.2.0. Both edit Coding-Scheme
+3.5. The Angular library accepts Variable Info peers from 1.3.x through 1.x
+and from 2.1.x through 2.x and uses Responses 5.5.0 or a compatible 5.x release.
+Existing units keep their original spelling and optional extension fields.
 
-The browser suite validates messages against fixed local copies of the official
-3.2.0/Variable Info 1.3 schemas. CI also builds and exercises the packed HTML,
-including its advertised API version and the existing Studio-style message flow.
+The HTML header and the serialized `metadata` in the ready notification carry
+the same plugin ID, version, specification version and localized metadata.
+Start commands require a non-empty session ID and the direct parent as sender.
+The Schemer accepts the host's optional configuration, including Studio roles
+and shared parameters. It leaves management of shared parameters to the host
+and omits that field from its outgoing messages. Scheme changes use
+ISO timestamps and the active session and include the historical `variables`
+list for existing hosts.
 
-- **Download**: [Latest releases](https://github.com/iqb-berlin/coding-components/releases/latest)
-- **Integration**: Simply add the `.html` bundle to your Verona-compatible host.
+Each entry in `derivedVariables` uses the derived variable's technical ID.
+`basedOn` lists transitive base IDs in first-encounter order within the stored
+source lists. Technical IDs take precedence over aliases. A unique alias resolves
+to its ID. State variables (`BASE_NO_VALUE`) contribute zero IDs, so a complete
+state-only derivation has an empty list. Missing sources, ambiguous references
+and cycles invalidate the affected entry and its dependents. Other complete
+entries are still reported. An empty scheme sends an empty mapping.
+
+**Host migration.** The Studio metadata reader at `25a08afa1` accepts this header.
+The Kodierbox upload at `f3fac3641` classifies this HTML as a general resource.
+Before rollout, its upload must recognize `type: "SCHEMER"` and its Schemer ID
+parser must read `id`, while retaining legacy support. A local Chromium check
+exercised both hosts' message handlers with the packed HTML and an in-memory
+unit store, including editing and reopening. The hosts' current save handlers
+consume the coding scheme. Persisting the derived mapping for replay is separate
+work in [the coordinated rollout](https://github.com/iqb-berlin/coding-box/issues/503).
+A release and deployment require a separate decision.
+
+The [contract fixtures](e2e/fixtures/verona/README.md) pin the schemas used by the
+browser suite. To check the packed module locally, run:
+
+```sh
+npm ci
+npm run buildAndPack_sc
+SCHEMER_ARTIFACT="dist/iqb-schemer@$(node -p 'require("./package.json").config.schemer_version').html" npm run test:schemer:responsive
+```
+
+[Published downloads](https://github.com/iqb-berlin/coding-components/releases)
 
 ---
 

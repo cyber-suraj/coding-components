@@ -1,5 +1,5 @@
 import { MatDialogRef } from '@angular/material/dialog';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { CodingFactory } from '@iqb/responses/coding-factory';
 import {
   ResolveIdentifierConflictsDialogComponent,

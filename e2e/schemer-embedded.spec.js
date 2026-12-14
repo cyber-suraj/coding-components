@@ -7,22 +7,24 @@ const addFormats = require('ajv-formats');
 const {
   CodingFactory, CodingSchemeFactory, normalizeVariableInfoType, normalizeVariableInfoFormat
 } = require('@iqb/responses');
-const veronaSchema = require('./fixtures/verona/schemer-3.2.0.json');
+const veronaSchema = require('./fixtures/verona/schemer-4.0.0.json');
 const variableSchema = require('./fixtures/verona/variable-info-1.3.json');
 const variableInfo21Schema = require('./fixtures/verona/variable-info-2.1.json');
+const metadataSchema = require('./fixtures/verona/plugin-metadata-3.1.json');
 const studioStart = require('./fixtures/verona/studio-start-command.json');
 
 const ajv = new Ajv({ strict: false, allErrors: true });
-addFormats(ajv, ['date-time']);
-const validateVariableInfo21 = ajv.compile(variableInfo21Schema);
+addFormats(ajv);
+const validateMetadata = ajv.compile(metadataSchema);
+const validateLegacy = ajv.compile(variableSchema);
 // The API examples use plain serialized schemes for this AsyncAPI annotation.
 ajv.addFormat('byte', true);
-ajv.addSchema(variableSchema, 'https://w3id.org/iqb/spec/variable-info/1.3');
-ajv.addSchema(veronaSchema, 'verona-schemer-3.2.0');
+ajv.addSchema(variableInfo21Schema, 'https://w3id.org/iqb/spec/variable-info/2.1');
+ajv.addSchema(veronaSchema, 'verona-schemer-4.0.0');
 const validateMessage = Object.fromEntries(Object.entries(veronaSchema.channels).map(([type, channel]) => [
   type,
   ajv.compile({
-    $ref: `verona-schemer-3.2.0#/channels/${type}/${channel.publish ? 'publish' : 'subscribe'}/message/payload`
+    $ref: `verona-schemer-4.0.0#/channels/${type}/${channel.publish ? 'publish' : 'subscribe'}/message/payload`
   })
 ]));
 
@@ -141,38 +143,41 @@ const makeDerivedConflictStart = () => {
 async function loadEmbeddedSchemer(
   page,
   start = makeStart([makeVariable('response_1'), makeVariable('response_2')]),
-  { variableInfo21 = false, compatibleVariableInfo = false } = {}
+  { variableInfo21 = false, compatibleVariableInfo = false, opaque = false } = {}
 ) {
-  // The message envelope remains API 3.2; 2.1 variable payloads are an additive compatibility feature.
-  expectVeronaMessage(variableInfo21 || compatibleVariableInfo ? { ...start, variables: [] } : start);
-  if (variableInfo21 || compatibleVariableInfo) {
-    start.variables.forEach(variable => {
-      // Validate current identifiers for both supported spellings; send the original host payload unchanged.
-      const validationCopy = compatibleVariableInfo ? {
-        ...variable,
-        type: normalizeVariableInfoType(variable.type),
-        ...(variable.format ? { format: normalizeVariableInfoFormat(variable.format) } : {})
-      } : variable;
-      // Studio still supplies the optional 1.x page field, outside the current 2.1 schema.
-      if (compatibleVariableInfo && Object.prototype.hasOwnProperty.call(validationCopy, 'page')) {
-        expect(typeof validationCopy.page).toBe('string');
-        delete validationCopy.page;
-      }
-      expect(validateVariableInfo21(validationCopy), JSON.stringify(validateVariableInfo21.errors)).toBe(true);
-    });
+  // Legacy hosts can send 1.x spellings and page. Check their original payload where
+  // applicable, then validate the API 4 envelope against the equivalent 2.1 data.
+  if (!variableInfo21 && !compatibleVariableInfo) {
+    (start.variables || []).forEach(v => expect(validateLegacy(v), JSON.stringify(validateLegacy.errors)).toBe(true));
   }
+  const normalized = (start.variables || []).map(variable => {
+    const { page: legacyPage, visualAnchor, ...data } = variable;
+    if (legacyPage !== undefined) expect(typeof legacyPage).toBe('string');
+    if (visualAnchor !== undefined) expect(typeof visualAnchor).toBe('string');
+    return {
+      ...data,
+      type: normalizeVariableInfoType(variable.type),
+      ...(variable.format ? { format: normalizeVariableInfoFormat(variable.format) } : {})
+    };
+  });
+  expectVeronaMessage(variableInfo21 || !start.variables ? start : { ...start, variables: normalized });
   if (process.env.SCHEMER_ARTIFACT) {
     const artifact = await fs.readFile(process.env.SCHEMER_ARTIFACT, 'utf8');
     await page.route('**/schemer-artifact.html', route => route.fulfill({
       contentType: 'text/html', body: artifact
     }));
   }
+  const frameAttributes = opaque ? 'sandbox="allow-scripts"' : '';
   const src = process.env.SCHEMER_ARTIFACT ? '/schemer-artifact.html' : '/';
+  const frameSource = process.env.SCHEMER_ARTIFACT ? '' : `src="${src}"`;
   await page.route('**/studio-host.html', route => route.fulfill({
-    contentType: 'text/html',
+    contentType: 'text/html; charset=utf-8',
     body: `<!doctype html><html><body>
-      <iframe title="Embedded Schemer" src="${src}" style="width:1100px;height:800px"></iframe>
+      <iframe title="Embedded Schemer" ${frameAttributes} ${frameSource} style="width:1100px;height:800px"></iframe>
       <script>
+        ${process.env.SCHEMER_ARTIFACT ? `fetch('${src}').then(r => r.text()).then(html => {
+          document.querySelector('iframe').srcdoc = html;
+        });` : ''}
         window.received = [];
         addEventListener('message', event => {
           const frame = document.querySelector('iframe');
@@ -701,7 +706,7 @@ test('Studio CMC fixture has identical mixed recovery with a reused iframe and a
     const start = makeStart(variables);
     // The lowercase chemistry spellings are compatibility extensions outside the 1.3 schema.
     if (!current) {
-      expectVeronaMessage(makeStart(variables.filter(variable => !variable.format.startsWith('chem-'))));
+      variables.filter(v => !v.format.startsWith('chem-')).forEach(v => expect(validateLegacy(v)).toBe(true));
     }
     const frame = await loadEmbeddedSchemer(page, current ? start : makeStart([]), { variableInfo21: current });
     if (!current) {
@@ -755,19 +760,21 @@ test('Studio CMC fixture has identical mixed recovery with a reused iframe and a
   });
 });
 
-test('Verona 3.2 metadata and edited schemes follow the published message contract', async ({ page }) => {
+test('Verona 4.0 metadata and edited schemes follow the published message contract', async ({ page }) => {
   const frame = await loadEmbeddedSchemer(page, studioStart);
   await expect(frame.locator('.var-list-entry')).toHaveCount(2);
   const ready = await page.evaluate(() => window.received.find(message => message.type === 'vosReadyNotification'));
   expectVeronaMessage(ready);
   const metadata = JSON.parse(ready.metadata);
   if (process.env.SCHEMER_ARTIFACT) {
-    expect(metadata.apiVersion).toBe(veronaSchema.info.version);
-    expect(metadata['@type']).toBe('schemer');
+    expect(validateMetadata(metadata), JSON.stringify(validateMetadata.errors)).toBe(true);
+    expect(metadata.type).toBe('SCHEMER');
   }
   const wrapper = await fs.readFile('projects/schemer/src/html_wrapper/index.html', 'utf8');
   const advertised = JSON.parse(wrapper.match(/<script[^>]*id="meta_data"[^>]*>([\s\S]*?)<\/script>/)[1]);
-  expect(advertised.apiVersion).toBe(veronaSchema.info.version);
+  expect(advertised.specVersion).toBe('4.0');
+  expect(advertised.metadataVersion).toBe('3.1');
+  if (process.env.SCHEMER_ARTIFACT) expect(metadata).toEqual({ ...advertised, version: metadata.version });
 
   const label = frame.locator('var-coding .variable-details input').first();
   await label.fill('Verona contract edit');
@@ -779,8 +786,27 @@ test('Verona 3.2 metadata and edited schemes follow the published message contra
     .filter(message => message.type === 'vosSchemeChangedNotification').at(-1));
   expectVeronaMessage(changed);
   expect(changed.sessionId).toBe('embedded-regression');
+  expect(changed.derivedVariables).toEqual([]);
+  expect(changed.sharedParameters).toBeUndefined();
+  expect(changed.dependenciesToCode).toBeUndefined();
   expect(changed.codingSchemeType).toBe('iqb@3.5');
   expect(JSON.parse(changed.codingScheme).version).toBe('3.5');
+});
+
+test('packed srcdoc exchanges API 4 messages from an opaque origin', async ({ page }) => {
+  test.skip(!process.env.SCHEMER_ARTIFACT, 'Requires the standalone HTML');
+  const start = { ...studioStart, variables: [{ id: 'answer', type: 'STRING' }] };
+  const frame = await loadEmbeddedSchemer(page, start, { variableInfo21: true, opaque: true });
+  await expect(frame.locator('.var-list-entry')).toHaveCount(1);
+  expect(await frame.locator('body').evaluate(() => window.origin)).toBe('null');
+  const label = frame.locator('var-coding .variable-details input').first();
+  await label.fill('Opaque host edit');
+  await label.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.received
+    .findLast(m => m.type === 'vosSchemeChangedNotification')?.codingScheme)).toContain('Opaque host edit');
+  const changed = await page.evaluate(() => window.received.at(-1));
+  expectVeronaMessage(changed);
+  expect(changed.sessionId).toBe(start.sessionId);
 });
 
 test('a minimal Verona start can be followed by a Studio update', async ({ page }) => {
@@ -816,6 +842,45 @@ test('invalid start sessions cannot replace a loaded Studio scheme', async ({ pa
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   }));
   await expect(frame.locator('.var-list-entry')).toHaveText(['response_1', 'response_2']);
+});
+
+test('malformed imported sources do not block editing or pollute independent mappings', async ({ page }) => {
+  const start = makeStart([makeVariable('a')]);
+  const copy = (id, deriveSources) => ({
+    ...CodingFactory.createCodingVariable(id), sourceType: 'COPY_VALUE', deriveSources
+  });
+  start.codingScheme = JSON.stringify({
+    version: '3.5',
+    variableCodings: [
+      CodingFactory.createCodingVariable('a'), copy('bad', {}), copy('child', ['bad']), copy('ok', ['a'])
+    ]
+  });
+  const frame = await loadEmbeddedSchemer(page, start);
+  const label = frame.locator('var-coding .variable-details input').first();
+  await label.fill('Still editable');
+  await label.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.received
+    .findLast(m => m.codingScheme?.includes('Still editable'))?.derivedVariables))
+    .toEqual([{ id: 'ok', basedOn: ['a'] }]);
+  const saved = await page.evaluate(() => window.received.findLast(m => m.codingScheme)?.codingScheme);
+  expect(JSON.parse(saved).variableCodings.find(c => c.id === 'bad').deriveSources).toEqual({});
+});
+
+test('a rejected host update cannot send edits from the visible unit under a different session', async ({ page }) => {
+  const frame = await loadEmbeddedSchemer(page, studioStart);
+  const label = frame.locator('var-coding .variable-details input').first();
+  await expect(label).toBeVisible();
+  await page.evaluate(() => {
+    const host = document.querySelector('iframe').contentWindow;
+    host.postMessage({ type: 'vosStartCommand', sessionId: 'B', variables: [null] }, '*');
+    host.postMessage({ type: 'vosStartCommand', sessionId: 'C', codingScheme: '{' }, '*');
+  });
+  await label.fill('Still editing the original unit');
+  await label.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.received
+    .filter(m => m.codingScheme?.includes('Still editing the original unit')).map(m => m.sessionId)))
+    .toContain(studioStart.sessionId);
+  expect(await page.evaluate(() => window.received.some(m => ['B', 'C'].includes(m.sessionId)))).toBe(false);
 });
 
 test('a sibling frame cannot replace host data or the active session', async ({ page }) => {
@@ -937,6 +1002,74 @@ test('embedded Schemer hands off the latest input before a host save without wai
   });
   await expect(reopened.locator('var-coding .variable-details input').first())
     .toHaveValue('Latest input before host save');
+});
+
+[
+  {
+    scope: 'rules within a rule set',
+    selector: 'code-rule-list mat-button-toggle-group',
+    operator: code => code.ruleSets[0].ruleOperatorAnd
+  },
+  {
+    scope: 'rule sets within a code',
+    selector: '.rule-sets-toolbar mat-button-toggle-group',
+    operator: code => code.ruleSetOperatorAnd
+  }
+].forEach(({ scope, selector, operator }) => {
+  test(`embedded Schemer saves the operator for ${scope} and retains it on reopen`, async ({ page }) => {
+    const base = { ...makeVariable('source'), type: 'integer' };
+    const start = {
+      ...makeStart([base]),
+      codingSchemeType: 'iqb@3.5',
+      codingScheme: JSON.stringify({
+        version: '3.5',
+        variableCodings: [CodingFactory.createCodingVariable(base.id), {
+          ...CodingFactory.createCodingVariable('derived'),
+          sourceType: 'SUM_SCORE',
+          deriveSources: [base.id],
+          codes: [{
+            id: 1,
+            type: 'FULL_CREDIT',
+            score: 1,
+            ruleSetOperatorAnd: false,
+            ruleSets: [{
+              ruleOperatorAnd: false,
+              rules: [
+                { method: 'NUMERIC_MIN', parameters: ['2'] },
+                { method: 'NUMERIC_MAX', parameters: ['4'] }
+              ]
+            }, {
+              rules: [{ method: 'NUMERIC_MATCH', parameters: ['6'] }]
+            }]
+          }]
+        }]
+      })
+    };
+    let frame = await loadEmbeddedSchemer(page, start);
+    const selectDerived = currentFrame => currentFrame.locator('.var-list-entry')
+      .getByText('derived', { exact: true }).click();
+    const toggle = and => frame.locator(selector).getByRole('radio', { name: and ? 'UND' : 'ODER', exact: true });
+    await selectDerived(frame);
+
+    for (const and of [true, false]) {
+      await expect(toggle(!and)).toBeChecked();
+      await toggle(and).click();
+      await expect(toggle(and)).toBeChecked();
+
+      // Save the first schema sent by the switch, before another edit can send a newer one.
+      const notification = await page.waitForFunction(() => window.received
+        .find(message => message.type === 'vosSchemeChangedNotification'));
+      const message = await notification.jsonValue();
+      expectVeronaMessage(message);
+      expect(message.derivedVariables).toEqual([{ id: 'derived', basedOn: [base.id] }]);
+      const saved = JSON.parse(message.codingScheme);
+      expect(operator(saved.variableCodings.find(variable => variable.id === 'derived').codes[0])).toBe(and);
+
+      frame = await loadEmbeddedSchemer(page, { ...start, codingScheme: message.codingScheme });
+      await selectDerived(frame);
+      await expect(toggle(and)).toBeChecked();
+    }
+  });
 });
 
 test('orphan recovery is discarded when the host switches to another conflicting task', async ({ page }) => {
@@ -1361,6 +1494,228 @@ test('embedded Schemer destroys rich text editors after save, cancel and Escape'
   }
 });
 
+test('Schemer filters imported variable and code instructions while preserving rich text', async ({ page }) => {
+  const variable = makeVariable('response_1');
+  const helpUrl = 'https://example.test/schemer-handbuch';
+  const instruction = label => `<p onclick=""><strong>${label}</strong> [[iqb-math:x%5E2]]</p>`
+    + `<a href="${helpUrl}" target="_blank" rel="opener noreferrer" title="Handbuch öffnen">Handbuch</a>`;
+  const start = {
+    ...makeStart([variable]),
+    codingSchemeType: 'iqb@3.5',
+    codingScheme: JSON.stringify({
+      version: '3.5',
+      variableCodings: [{
+        ...CodingFactory.createCodingVariable(variable.id),
+        codeModel: 'MANUAL_AND_RULES',
+        manualInstruction: instruction('Variable'),
+        codes: [{
+          id: 1, type: 'FULL_CREDIT', score: 1, manualInstruction: instruction('Code'), ruleSets: []
+        }]
+      }]
+    })
+  };
+  const frame = await loadEmbeddedSchemer(page, start);
+  const variableView = frame.locator('var-coding .manual-instruction');
+  const codeView = frame.locator('code-instruction mat-card-content');
+  await expect(variableView.locator('strong')).toHaveText('Variable');
+  await expect(codeView.locator('strong')).toHaveText('Code');
+  const expectInstruction = async view => {
+    await expect(view.locator('math msup')).toHaveCount(1);
+    await expect(view.locator('[onclick]')).toHaveCount(0);
+    const link = view.getByRole('link', { name: 'Handbuch' });
+    await expect(link).toHaveAttribute('href', helpUrl);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('title', 'Handbuch öffnen');
+    expect(await link.evaluate(el => [...el.relList].sort())).toEqual(['noopener', 'noreferrer']);
+  };
+  const editor = frame.locator('.ProseMirror');
+  for (const [view, editButton] of [
+    [variableView, variableView.getByRole('button').first()],
+    [codeView, frame.locator('code-instruction').getByRole('button').first()]
+  ]) {
+    await expectInstruction(view);
+    await editButton.click();
+    await editor.locator('strong').dblclick();
+    await editor.pressSequentially('Bearbeitet');
+    await frame.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(view.locator('strong')).toHaveText('Bearbeitet');
+    await expectInstruction(view);
+  }
+  await page.context().route(helpUrl, route => route.fulfill({ contentType: 'text/html', body: 'Handbuch' }));
+  const stored = await page.evaluate(() => window.received
+    .filter(message => message.type === 'vosSchemeChangedNotification').at(-1).codingScheme);
+  const reopenedPage = await page.context().newPage();
+  const reopened = await loadEmbeddedSchemer(reopenedPage, { ...start, codingScheme: stored });
+  for (const selector of ['var-coding .manual-instruction', 'code-instruction mat-card-content']) {
+    const view = reopened.locator(selector);
+    await expect(view.locator('strong')).toHaveText('Bearbeitet');
+    await expectInstruction(view);
+    const [helpPage] = await Promise.all([
+      page.context().waitForEvent('page'),
+      view.getByRole('link', { name: 'Handbuch' }).click()
+    ]);
+    await expect(helpPage).toHaveURL(helpUrl);
+    expect(await helpPage.evaluate(() => window.opener === null)).toBe(true);
+    await helpPage.close();
+  }
+});
+
+test('instruction editor keeps the caret between characters while typing', async ({ page }) => {
+  const frame = await loadEmbeddedSchemer(page);
+  await frame.locator('var-coding .manual-instruction button').first().click();
+  const editor = frame.locator('.ProseMirror');
+  const afterRender = () => editor.evaluate(() => new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+
+  await editor.fill('ABCDE');
+  await afterRender();
+  await editor.evaluate(element => {
+    element.editor.commands.setTextSelection(2);
+  });
+  await expect.poll(() => editor.evaluate(el => el.editor.state.selection.from)).toBe(2);
+  await editor.press('x');
+  await afterRender();
+  expect(await editor.evaluate(el => el.editor.state.selection.from)).toBe(3);
+  await editor.press('y');
+  await afterRender();
+  expect(await editor.textContent()).toBe('AxyBCDE');
+  expect(await editor.evaluate(el => el.editor.state.selection.from)).toBe(4);
+  await frame.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(frame.locator('var-coding .instructions')).toHaveText('AxyBCDE');
+});
+
+test('instruction editor preserves spaces when copying paragraphs and numbered lists', async ({ page }) => {
+  const frame = await loadEmbeddedSchemer(page);
+  await frame.locator('var-coding .manual-instruction button').first().click();
+  const editor = frame.locator('.ProseMirror');
+  for (const html of ['<p>A  B</p>', '<ol start="3"><li><p>A  B</p></li></ol>']) {
+    await editor.evaluate((element, source) => {
+      const instance = element.editor;
+      instance.commands.setContent(source, { parseOptions: { preserveWhitespace: 'full' } });
+      instance.commands.selectAll();
+      const clipboardData = new DataTransfer();
+      const options = { clipboardData, bubbles: true, cancelable: true };
+      element.dispatchEvent(new ClipboardEvent('copy', options));
+      instance.commands.clearContent();
+      element.dispatchEvent(new ClipboardEvent('paste', options));
+    }, html);
+    expect(await editor.locator('p').textContent()).toBe('A  B');
+  }
+  await expect(editor.locator('ol')).toHaveAttribute('start', '3');
+  await frame.getByRole('button', { name: 'Speichern', exact: true }).click();
+  expect(await frame.locator('var-coding .instructions li p').textContent()).toBe('A  B');
+});
+
+test('a partial list item keeps its indent, numbering and spaces on paste and reopen', async ({ page }) => {
+  const frame = await loadEmbeddedSchemer(page);
+  const edit = frame.locator('var-coding .manual-instruction button').first();
+  await edit.click();
+  const editor = frame.locator('.ProseMirror');
+  await editor.evaluate(element => {
+    const instance = element.editor;
+    instance.commands.setContent('<ol start="4" type="I"><li><p>Vor A  B Ende</p></li><li>Zweiter</li></ol>');
+    instance.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text.startsWith('Vor ')) {
+        instance.commands.setTextSelection({ from: pos + 4, to: pos + 8 });
+      }
+    });
+  });
+  const indent = frame.locator('button').filter({ has: frame.getByText('format_indent_increase', { exact: true }) });
+  await indent.click();
+  await indent.click();
+  await expect(editor.locator('li').first()).toHaveCSS('padding-left', '40px');
+  await editor.evaluate(element => {
+    const instance = element.editor;
+    const options = { clipboardData: new DataTransfer(), bubbles: true, cancelable: true };
+    element.dispatchEvent(new ClipboardEvent('copy', options));
+    instance.commands.clearContent();
+    element.dispatchEvent(new ClipboardEvent('paste', options));
+  });
+
+  const checkList = async root => {
+    const list = root.locator('ol');
+    await expect(list).toHaveAttribute('start', '4');
+    expect(await list.evaluate(el => getComputedStyle(el).listStyleType)).toBe('upper-roman');
+    await expect(list.locator('li')).toHaveCount(1);
+    await expect(list.locator('li')).toHaveCSS('padding-left', '40px');
+    expect(await list.locator('li').textContent()).toBe('A  B');
+  };
+  await checkList(editor);
+  await frame.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await checkList(frame.locator('var-coding .instructions'));
+  await edit.click();
+  await checkList(editor);
+});
+
+for (const [marker, size] of [['armenian', 'large'], ['georgian', 'x-large'], ['hebrew', 'small']]) {
+  test(
+    `a partial copy preserves imported ${marker} numbering and ${size} in variable and code instructions`,
+    async ({ page }) => {
+      const variable = makeVariable('response_1');
+      const manualInstruction = `<ol start="4" style="list-style-type: ${marker}; font-size: ${size}">`
+        + '<li><p>Vor A  B Ende</p></li><li>Zweiter</li></ol>';
+      const frame = await loadEmbeddedSchemer(page, {
+        ...makeStart([variable]),
+        codingSchemeType: 'iqb@3.5',
+        codingScheme: JSON.stringify({
+          version: '3.5',
+          variableCodings: [{
+            ...CodingFactory.createCodingVariable(variable.id),
+            codeModel: 'MANUAL_AND_RULES',
+            manualInstruction,
+            codes: [{
+              id: 1, type: 'FULL_CREDIT', score: 1, ruleSets: [], manualInstruction
+            }]
+          }]
+        })
+      });
+      const editor = frame.locator('.ProseMirror');
+      const formatting = root => root.locator('ol').evaluate(list => ({
+        marker: getComputedStyle(list).listStyleType,
+        size: list.style.fontSize,
+        renderedSize: getComputedStyle(list).fontSize
+      }));
+      for (const [view, edit] of [
+        [frame.locator('var-coding .instructions'), frame.locator('var-coding .manual-instruction button').first()],
+        [frame.locator('code-instruction mat-card-content'), frame.locator('code-instruction button').first()]
+      ]) {
+        const imported = await formatting(view);
+        expect(imported).toMatchObject({ marker, size });
+        await edit.click();
+        expect(await formatting(editor)).toEqual(imported);
+        await editor.evaluate(element => {
+          const instance = element.editor;
+          instance.state.doc.descendants((node, pos) => {
+            if (node.isText && node.text.startsWith('Vor ')) {
+              instance.commands.setTextSelection({ from: pos + 4, to: pos + 8 });
+            }
+          });
+          const options = { clipboardData: new DataTransfer(), bubbles: true, cancelable: true };
+          element.dispatchEvent(new ClipboardEvent('copy', options));
+          instance.commands.clearContent();
+          element.dispatchEvent(new ClipboardEvent('paste', options));
+        });
+
+        const checkCopy = async root => {
+          const list = root.locator('ol');
+          const items = list.locator(':scope > li');
+          await expect(list).toHaveAttribute('start', '4');
+          await expect(items).toHaveCount(1);
+          await expect.poll(() => items.textContent()).toBe('A  B');
+          expect(await formatting(root)).toEqual(imported);
+        };
+        await checkCopy(editor);
+        await frame.getByRole('button', { name: 'Speichern', exact: true }).click();
+        await checkCopy(view);
+        await edit.click();
+        await checkCopy(editor);
+        await frame.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+      }
+    }
+  );
+}
+
 test('embedded Schemer preserves pasted list numbering and styles after save and reopen', async ({ page }) => {
   const frame = await loadEmbeddedSchemer(page);
   await expect(frame.locator('.var-list-entry')).toHaveCount(2);
@@ -1507,6 +1862,44 @@ test('embedded Schemer saves source selections in the migrated Material dialog',
     const coding = JSON.parse(changed.codingScheme).variableCodings.find(variable => variable.alias === 'DerivedSum');
     return coding ? { sourceType: coding.sourceType, sources: coding.deriveSources } : null;
   })).toEqual({ sourceType: 'SUM_SCORE', sources: ['response_1', 'response_2'] });
+});
+
+test('embedded Schemer keeps manual processing options after a temporary method change', async ({ page }) => {
+  const variables = [makeVariable('response_1'), makeVariable('response_2')];
+  const processing = ['TAKE_DISPLAYED_AS_VALUE_CHANGED', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED'];
+  const frame = await loadEmbeddedSchemer(page, {
+    ...makeStart(variables),
+    codingSchemeType: 'iqb@3.5',
+    codingScheme: JSON.stringify({
+      version: '3.5',
+      variableCodings: [{
+        ...CodingFactory.createCodingVariable('manual-derived'),
+        alias: 'ManualDerived',
+        sourceType: 'MANUAL',
+        deriveSources: variables.map(variable => variable.id),
+        sourceParameters: { processing }
+      }]
+    })
+  });
+  await frame.locator('.var-list-entry').getByText('ManualDerived', { exact: true }).click();
+  await frame.getByRole('button', { name: /Basis-\/Ableitungsparameter/ }).click();
+  const dialog = frame.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('ManualReviewed');
+  const method = dialog.getByRole('combobox', { name: 'Ableitungsmethode' });
+  await method.click();
+  await frame.getByRole('option', { name: 'Bewertung summieren', exact: true }).click();
+  await expect(frame.getByRole('listbox', { includeHidden: true })).toHaveCount(0);
+  await method.click();
+  await frame.getByRole('option', { name: 'Manuell', exact: true }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Angezeigt = Wert geändert' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Nicht erreicht = Wert geändert' })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+
+  await expect.poll(() => page.evaluate(() => {
+    const changed = window.received.filter(message => message.type === 'vosSchemeChangedNotification').at(-1);
+    if (!changed) return null;
+    return JSON.parse(changed.codingScheme).variableCodings.find(variable => variable.alias === 'ManualReviewed');
+  })).toMatchObject({ sourceType: 'MANUAL', sourceParameters: { processing } });
 });
 
 // SOLVER references deliberately use literal ${...} tokens.

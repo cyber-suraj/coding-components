@@ -7,7 +7,7 @@ import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-transla
 import { CodingFactory } from '@iqb/responses/coding-factory';
 import { CodingSchemeFactory } from '@iqb/responses';
 import { RuleSet } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { NgxCodingComponentsTranslateLoader } from '../translations/ngx-coding-components.translate-loader';
 import { SelectCodeRuleReferenceDialogComponent, SelectCodeRuleReferenceDialogData }
   from './select-code-rule-reference-dialog.component';

@@ -77,7 +77,8 @@ describe('SchemerFacadeService', () => {
 
   describe('derived alias conflicts', () => {
     const prepareDerived = () => {
-      schemerService.setVarList([{ id: 'new_mc', alias: '01', type: 'string' } as never]);
+      const hostVariable = { id: 'new_mc', alias: '01', type: 'string' as const };
+      schemerService.setVarList([hostVariable]);
       const oldRow = { ...CodingFactory.createCodingVariable('old_row'), alias: '01a' };
       oldRow.codes = [{ id: 1, type: 'FULL_CREDIT', score: 2 }];
       schemerService.setCodingScheme({
@@ -100,7 +101,7 @@ describe('SchemerFacadeService', () => {
       service.tryResolveIdentifierConflicts();
       const data = (dialog.open as jasmine.Spy).calls.mostRecent().args[1].data;
       return {
-        service, afterClosed, changes, data, before: structuredClone(schemerService.codingScheme)
+        service, afterClosed, changes, data, hostVariable, before: structuredClone(schemerService.codingScheme)
       };
     };
     const rename = { derivedChanges: [{ id: 'derived', action: 'RENAME', alias: 'old_01' }], confirmDeletion: false };
@@ -157,9 +158,11 @@ describe('SchemerFacadeService', () => {
 
     ['content', 'variables', 'replacement', 'reset'].forEach(update => {
       it(`rejects stale derived edits after a ${update} update`, () => {
-        const { service, afterClosed, changes } = prepareDerived();
+        const {
+          service, afterClosed, changes, hostVariable
+        } = prepareDerived();
         if (update === 'content') schemerService.codingScheme!.variableCodings[1].manualInstruction = 'Later change';
-        if (update === 'variables') schemerService.varList[0].alias = 'other';
+        if (update === 'variables') hostVariable.alias = 'other';
         if (update === 'replacement') schemerService.setCodingScheme(structuredClone(schemerService.codingScheme));
         if (update === 'reset') service.resetIdentifierConflictResolutionState();
         const before = structuredClone(schemerService.codingScheme);

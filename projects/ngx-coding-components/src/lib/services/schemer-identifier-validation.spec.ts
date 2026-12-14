@@ -1,4 +1,4 @@
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
 import validationCases from './variable-validation-cases.json';
 import {

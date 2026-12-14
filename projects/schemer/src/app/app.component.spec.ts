@@ -1,11 +1,11 @@
-import { Subject } from 'rxjs';
+import { map, Subject } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { CodingFactory, CodingSchemeFactory } from '@iqb/responses';
 import { resolveOrphanCodings } from '@ngx-coding-components/services/orphan-coding-resolution';
 import { AppComponent } from './app.component';
-import { VeronaAPIService, VosStartCommand } from './verona-api.service';
+import { prepareStartCommand, VeronaAPIService, VosStartCommand } from './verona-api.service';
 
 describe('AppComponent Verona start commands', () => {
   const createVariable = (id: string, type: VariableInfo['type']): VariableInfo => ({
@@ -18,7 +18,7 @@ describe('AppComponent Verona start commands', () => {
     starts = new Subject<VosStartCommand>();
     const api = {
       metadata: {},
-      vosStartCommand: starts.asObservable(),
+      vosStartCommand: starts.pipe(map(prepareStartCommand)),
       sendVosReadyNotification: jasmine.createSpy('ready'),
       sendVosSchemeChangedNotification: jasmine.createSpy('changed')
     };
@@ -51,6 +51,12 @@ describe('AppComponent Verona start commands', () => {
       expect(component.varList()).toBe(variables);
       expect(variables).toEqual(JSON.parse(JSON.stringify(payload)));
     });
+  });
+
+  it('classifies state variables and retains aliases in standalone imports', () => {
+    component.setNewVarlist([{ id: 's', type: 'NO_VALUE' }, { id: 'a', alias: 'A', type: 'string' }]);
+    expect(component.codings()?.variableCodings.map(c => c.sourceType)).toEqual(['BASE_NO_VALUE', 'BASE']);
+    expect(component.codings()?.variableCodings[1].alias).toBe('A');
   });
 
   it('accepts a start command containing only the required session', () => {

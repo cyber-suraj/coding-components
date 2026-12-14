@@ -1,5 +1,3 @@
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
-
 /**
  * Temporary backport of the shared Verona identifier contract tracked in
  * https://github.com/verona-interfaces/variable-info/issues/2.
@@ -21,7 +19,10 @@ export interface VariableValidationError {
   conflictingVariableIndex?: number;
 }
 
-export type VariableIdentifiers = Pick<VariableInfo, 'id' | 'alias'>;
+export interface VariableIdentifiers {
+  id: string;
+  alias?: string;
+}
 
 const VARIABLE_IDENTIFIER_PATTERN = /^[0-9A-Za-z_-]+$/;
 

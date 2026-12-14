@@ -1,0 +1,215 @@
+{
+  "$id": "plugin-metadata@3.1",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TBA Plugin Metadata",
+  "type": "object",
+  "properties": {
+    "id": {
+      "title": "Identifier",
+      "description": "The id will be used as reference by any application using this module",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Name to be used in lists or forms when the identifier is too short",
+      "$ref": "#/$defs/languageTaggedStrings"
+    },
+    "type": {
+      "title": "Verona Module Type",
+      "type": "string",
+      "enum": [
+        "EDITOR",
+        "PLAYER",
+        "SCHEMER",
+        "WIDGET"
+      ]
+    },
+    "model": {
+      "title": "Type variant",
+      "description": "Specifies the type more precisely. This can be the WIDGET model like 'CALC' or 'PSE' or the data type used by the module like 'iqb-aspect@12.5'.",
+      "type": "string"
+    },
+    "description": {
+      "title": "Description",
+      "description": "The description should include any use case and should refer to used data formats.",
+      "$ref": "#/$defs/languageTaggedStrings"
+    },
+    "version": {
+      "title": "Version in SemVer2 notation",
+      "description": "Semantic Versioning 2.0.0 required (MAJOR.MINOR.PATCH).",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
+      "examples": [
+        "1.5.2",
+        "0.12.4-beta",
+        "12.0.0-rc.1"
+      ]
+    },
+    "specVersion": {
+      "title": "Version of Supported Module Specification",
+      "description": "Version of the Verona specification supported by this module in the form 'MAJOR.MINOR'.",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+      "examples": [
+        "1.5",
+        "4.12"
+      ]
+    },
+    "metadataVersion": {
+      "title": "Version of Supported Metadata Specification",
+      "description": "Version of the Verona Metadata specification supported by this metadata in the form of 'MAJOR.MINOR'.",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+      "examples": [
+        "1.5",
+        "4.12"
+      ]
+    },
+    "dependencies": {
+      "title": "Dependencies",
+      "description": "Packages needed during runtime.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dependency"
+      }
+    },
+    "maintainer": {
+      "title": "Maintainer",
+      "description": "Maintainer of the verona module",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "description": "Name of maintainer",
+          "$ref": "#/$defs/languageTaggedStrings"
+        },
+        "url": {
+          "title": "URL",
+          "type": "string",
+          "format": "uri"
+        },
+        "email": {
+          "title": "Email",
+          "type": "string",
+          "format": "email"
+        }
+      },
+      "additionalProperties": false
+    },
+    "code": {
+      "title": "Code",
+      "description": "Data about source code",
+      "type": "object",
+      "properties": {
+        "repositoryType": {
+          "title": "Repository Type",
+          "type": "string",
+          "default": "git",
+          "examples": [
+            "svn",
+            "mercurial"
+          ]
+        },
+        "repositoryUrl": {
+          "title": "Repository Url",
+          "type": "string",
+          "format": "uri"
+        },
+        "licenseType": {
+          "title": "License Type",
+          "type": "string",
+          "default": "MIT",
+          "examples": [
+            "BSD-3-Clause",
+            "ISC"
+          ]
+        },
+        "licenseUrl": {
+          "title": "License Url",
+          "type": "string",
+          "format": "uri",
+          "default": "https://opensource.org/licenses/MIT"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "type",
+    "name",
+    "specVersion",
+    "metadataVersion"
+  ],
+  "$defs": {
+    "languageTaggedStrings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "lang": {
+            "type": "string",
+            "title": "Language as ISO 639-1 Alpha-2 code",
+            "description": "This language code declares the language of the value.",
+            "pattern": "^[a-z]{2}$",
+            "default": "de",
+            "examples": [
+              "en",
+              "fr"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "lang",
+          "value"
+        ]
+      },
+      "minItems": 1
+    },
+    "dependency": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "title": "Id of the package or service",
+          "description": "Used to load or access on demand."
+        },
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "description": "Helps to understand the function of the package or service."
+        },
+        "type": {
+          "title": "Dependency Type",
+          "type": "string",
+          "description": "Type of dependency. This helps to find and access the dependency.",
+          "enum": [
+            "FILE",
+            "WIDGET",
+            "SERVICE"
+          ]
+        },
+        "required": {
+          "type": "boolean",
+          "title": "Required",
+          "description": "States whether this packages or service is needed for all use cases of the Verona module or only for some special use cases.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type"
+      ]
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { SourceType, VariableSourceParameters, SourceProcessingType } from
   '@iqbspecs/coding-scheme/coding-scheme.interface';
+import { MatDialogRef } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import { EditSourceParametersDialog, EditSourceParametersDialogData } from './edit-source-parameters-dialog.component';
 import { SchemerService } from '../../services/schemer.service';
@@ -75,7 +76,10 @@ describe('EditSourceParametersDialog', () => {
     return new EditSourceParametersDialog(
       data,
       schemerService,
-      translateService
+      translateService,
+      jasmine.createSpyObj<MatDialogRef<EditSourceParametersDialog, EditSourceParametersDialogData | false>>(
+        'MatDialogRef', ['close']
+      )
     );
   };
 
@@ -157,6 +161,42 @@ describe('EditSourceParametersDialog', () => {
     (dialog.data as unknown as { sourceType: string }).sourceType = 'SOLVER';
     dialog.updatePossibleDeriveProcessing();
     expect(dialog.possibleDeriveProcessing).toEqual([]);
+  });
+
+  it('saves shared options and drops CONCAT_CODE-only options after changing to SUM_SCORE', () => {
+    const original = { processing: ['SORT', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'] };
+    const dialog = createDialog({ sourceType: 'CONCAT_CODE', sourceParameters: original });
+
+    dialog.changeSourceType('SUM_SCORE');
+    dialog.save();
+
+    expect(dialog.data.sourceType).toBe('SUM_SCORE');
+    expect(dialog.data.sourceParameters.processing).toEqual(['TAKE_EMPTY_AS_ZERO_IF_PARTIAL']);
+    expect(original.processing).toEqual(['SORT', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL']);
+  });
+
+  it('drops all selected processing options when saving a switch to a method without any', () => {
+    const dialog = createDialog({
+      sourceType: 'UNIQUE_VALUES',
+      sourceParameters: { processing: ['TO_LOWER_CASE'] }
+    });
+
+    dialog.changeSourceType('COPY_VALUE');
+    dialog.save();
+
+    expect(dialog.possibleDeriveProcessing).toEqual([]);
+    expect(dialog.data.sourceParameters.processing).toEqual([]);
+  });
+
+  it('keeps legacy processing options when saving without changing the method', () => {
+    const dialog = createDialog({
+      sourceType: 'SUM_SCORE',
+      sourceParameters: { processing: ['SORT'] }
+    });
+
+    dialog.save();
+
+    expect(dialog.data.sourceParameters.processing).toEqual(['SORT']);
   });
 
   ['SUM_SCORE', 'SUM_CODE', 'CONCAT_CODE'].forEach(sourceType => {

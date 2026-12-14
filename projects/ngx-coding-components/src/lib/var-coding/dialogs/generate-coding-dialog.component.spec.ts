@@ -1,7 +1,7 @@
 import { CodingFactory } from '@iqb/responses/coding-factory';
 import { CodingSchemeFactory } from '@iqb/responses';
 import { transformValue } from '@iqb/responses/value-transform';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { TranslateService } from '@ngx-translate/core';
 import { MatDialogRef } from '@angular/material/dialog';
 import {

@@ -1,6 +1,6 @@
 import { ToTextFactory } from '@iqb/responses';
 import { CodingScheme, VariableCodingData } from '@iqbspecs/coding-scheme';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { validateCodingScheme } from './coding-scheme-validation';
 import { SchemerService } from './schemer.service';
 

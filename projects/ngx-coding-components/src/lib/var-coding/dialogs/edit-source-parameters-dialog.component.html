@@ -34,7 +34,7 @@
       </mat-form-field>
       <mat-form-field>
         <mat-label>{{ 'derive-method.prompt' | translate }}</mat-label>
-        <mat-select required [(value)]="data.sourceType" (selectionChange)="updatePossibleDeriveProcessing()">
+        <mat-select required [value]="data.sourceType" (selectionChange)="changeSourceType($event.value)">
           @for (st of sourceTypeList; track st) {
             <mat-option [value]="st">
               {{ 'derive-method.' + st | translate }}
@@ -171,6 +171,6 @@
 <mat-dialog-actions align="end">
   <button mat-raised-button color="primary"
     [disabled]="!isValidVariableIdentifier(data.selfAlias) || !data.sourceType || (data.sourceType !== 'BASE' && data.deriveSources.length < 1)"
-  [mat-dialog-close]="data">{{ 'dialog-save' | translate }}</button>
+    (click)="save()">{{ 'dialog-save' | translate }}</button>
   <button mat-raised-button [mat-dialog-close]="false">{{ 'dialog-cancel' | translate }}</button>
 </mat-dialog-actions>

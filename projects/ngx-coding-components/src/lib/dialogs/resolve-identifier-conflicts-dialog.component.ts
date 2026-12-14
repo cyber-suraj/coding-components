@@ -12,7 +12,7 @@ import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import {
   VariableValidationError,
   VariableValidationErrorCode
@@ -29,7 +29,7 @@ import {
 export interface ResolveIdentifierConflictsDialogData {
   analysis: SchemerIdentifierAnalysis;
   recoveryProblems?: string[];
-  variables?: VariableInfo[];
+  variables?: VariableInfoInput[];
   variableCodings?: VariableCodingData[];
   canEdit?: () => boolean;
 }

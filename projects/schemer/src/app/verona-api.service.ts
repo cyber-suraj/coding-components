@@ -6,8 +6,8 @@ import {
   CodingSchemeVersionMajor,
   CodingSchemeVersionMinor
 } from '@iqbspecs/coding-scheme';
-import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
+import { analyzeDerivedSources, DerivedVariable } from '@ngx-coding-components/services/derived-variable-sources';
 
 export interface VariableInfoShort {
   id: string,
@@ -16,13 +16,35 @@ export interface VariableInfoShort {
   page: string
 }
 
+// Parse before replacing the active session. A rejected start must leave the editor and its host ID together.
+export function prepareStartCommand(message: VosStartCommand) {
+  const { variables, codingScheme } = message;
+  if (variables !== undefined && (!Array.isArray(variables) ||
+      !Array.from(variables).every(v => v && typeof v.id === 'string' && typeof v.type === 'string'))) return null;
+  if (codingScheme != null && typeof codingScheme !== 'string') return null;
+  try {
+    const input: unknown = codingScheme ? JSON.parse(codingScheme) : [];
+    if (!input || typeof input !== 'object') return null;
+    if ('variableCodings' in input && !Array.isArray(input.variableCodings)) return null;
+    const versionStatus = codingScheme ? CodingScheme.checkVersion(input) : 'OK';
+    const scheme = new CodingScheme(input);
+    if (!scheme.variableCodings.every(c => typeof c.id === 'string')) return null;
+    return { ...message, scheme, versionStatus };
+  } catch {
+    return null;
+  }
+}
+
+type PreparedStart = NonNullable<ReturnType<typeof prepareStartCommand>>;
+
 @Injectable({
   providedIn: 'root'
 })
 export class VeronaAPIService {
   sessionID: string = '';
   metadata: Record<string, unknown> = {};
-  private _vosStartCommand = new Subject<VosStartCommand>();
+  private baseIds?: Set<string>;
+  private _vosStartCommand = new Subject<PreparedStart>();
 
   // eslint-disable-next-line class-methods-use-this
   private isStandalone = (): boolean => window === window.parent;
@@ -45,8 +67,12 @@ export class VeronaAPIService {
     const message = messageData as VosStartCommand;
     if (message.type === 'vosStartCommand') {
       if (typeof message.sessionId !== 'string' || !message.sessionId.trim()) return;
-      this.sessionID = message.sessionId;
-      this._vosStartCommand.next(message);
+      const start = prepareStartCommand(message);
+      if (!start) return;
+      const baseIds = start.variables && new Set(start.variables.map(v => v.id));
+      this.sessionID = start.sessionId;
+      this.baseIds = baseIds;
+      this._vosStartCommand.next(start);
     } else if (['webpackOk', 'webpackClose'].indexOf(message.type) < 0) {
       // eslint-disable-next-line no-console
       console.warn('Unknown message type:', message.type);
@@ -76,27 +102,29 @@ export class VeronaAPIService {
       variableCodings: scheme ? scheme.variableCodings : [],
       version: `${CodingSchemeVersionMajor}.${CodingSchemeVersionMinor}`
     };
-    this.send(<VosSchemeChangedData>{
+    this.send({
       type: 'vosSchemeChangedNotification',
       sessionId: this.sessionID,
       timeStamp: new Date().toISOString(),
       codingScheme: JSON.stringify(newScheme),
       codingSchemeType: `iqb@${CodingSchemeVersionMajor}.${CodingSchemeVersionMinor}`,
-      variables: scheme ? scheme.variableCodings.map((c: VariableCodingData) => <VariableInfoShort>{
+      derivedVariables: analyzeDerivedSources(newScheme.variableCodings, this.baseIds).derivedVariables,
+      variables: newScheme.variableCodings.map(c => ({
         id: c.id,
         alias: c.alias || c.id,
         label: c.label || '',
         page: c.page || ''
-      }) : []
+      }))
     });
   }
 
-  get vosStartCommand(): Observable<VosStartCommand> {
+  get vosStartCommand(): Observable<PreparedStart> {
     return this._vosStartCommand.asObservable();
   }
 }
 
 export interface VosStartCommandConfig {
+  sharedParameters?: { key: string; value?: string }[],
   directDownloadUrl?: string,
   role?: 'guest' | 'commenter' | 'developer' | 'maintainer' | 'super';
 }
@@ -106,7 +134,7 @@ export interface VosStartCommand {
   sessionId: string,
   codingScheme?: string,
   codingSchemeType?: string,
-  variables?: VariableInfo[],
+  variables?: VariableInfoInput[],
   schemerConfig?: VosStartCommandConfig
 }
 
@@ -116,5 +144,6 @@ export interface VosSchemeChangedData {
   timeStamp: string,
   codingScheme: string,
   codingSchemeType: string,
+  derivedVariables: DerivedVariable[],
   variables: VariableInfoShort[]
 }

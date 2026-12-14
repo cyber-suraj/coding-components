@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { DOCUMENT } from '@angular/common';
+import { CodingScheme } from '@iqbspecs/coding-scheme';
 import { take } from 'rxjs';
 
 import { VeronaAPIService } from './verona-api.service';
@@ -118,9 +119,10 @@ describe('VeronaAPIService', () => {
     const postSpy = spyOn(window.parent, 'postMessage');
     (service as unknown as { isStandalone: () => boolean }).isStandalone = () => false;
     const metadata = {
-      '@type': 'schemer',
-      apiVersion: '3.2.0',
-      name: { de: 'IQB-Schemer', en: 'IQB Schemer' }
+      type: 'SCHEMER',
+      specVersion: '4.0',
+      metadataVersion: '3.1',
+      name: [{ lang: 'de', value: 'IQB-Schemer' }]
     };
 
     service.sendVosReadyNotification(metadata);
@@ -145,6 +147,34 @@ describe('VeronaAPIService', () => {
       expect(start).not.toHaveBeenCalled();
       expect(service.sessionID).toBe('active-session');
     });
+  });
+
+  it('keeps the active session and base IDs until a replacement start can be loaded', () => {
+    const service = TestBed.inject(VeronaAPIService);
+    const post = spyOn(window.parent, 'postMessage');
+    (service as unknown as { isStandalone: () => boolean }).isStandalone = () => false;
+    const start = jasmine.createSpy('start');
+    service.vosStartCommand.subscribe(start);
+    const send = (sessionId: string, payload: object) => window.dispatchEvent(new MessageEvent('message', {
+      source: window.parent, data: { type: 'vosStartCommand', sessionId, ...payload }
+    }));
+    send('A', { variables: [{ id: 'a', type: 'STRING' }] });
+    [[null], [{}], [{ id: 1, type: 'STRING' }], {}, null].forEach(variables => send('B', { variables }));
+    send('B', { variables: [], codingScheme: '{' });
+    send('B', { variables: [], codingScheme: '{"version":"3.5","variableCodings":[null]}' });
+    expect(start).toHaveBeenCalledTimes(1);
+    const scheme = new CodingScheme([
+      { id: 'a', sourceType: 'BASE' }, { id: 'd', sourceType: 'COPY_VALUE', deriveSources: ['a'] }
+    ]);
+    service.sendVosSchemeChangedNotification(scheme);
+    expect(post.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({
+      sessionId: 'A', derivedVariables: [{ id: 'd', basedOn: ['a'] }]
+    }));
+    send('B', { variables: [] });
+    service.sendVosSchemeChangedNotification(scheme);
+    expect(post.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({
+      sessionId: 'B', derivedVariables: []
+    }));
   });
 
   it('should ignore webpackOk and webpackClose messages without warning', () => {
@@ -202,10 +232,38 @@ describe('VeronaAPIService', () => {
     expect(payload['type']).toBe('vosSchemeChangedNotification');
     expect(payload['sessionId']).toBe('s1');
     expect(payload['codingScheme']).toBeDefined();
+    expect(payload['derivedVariables']).toEqual([]);
     const timestamp = payload['timeStamp'] as string;
     expect(new Date(timestamp).toISOString()).toBe(timestamp);
     expect(JSON.parse(payload['codingScheme'] as string).version).toBe('3.5');
     expect(payload['codingSchemeType']).toBe('iqb@3.5');
+  });
+
+  it('uses the current host list for base sources, including when a later start clears or omits it', () => {
+    const service = TestBed.inject(VeronaAPIService);
+    const post = spyOn(window.parent, 'postMessage');
+    (service as unknown as { isStandalone: () => boolean }).isStandalone = () => false;
+    const scheme = new CodingScheme([
+      { id: 'a', sourceType: 'BASE' }, { id: 'gone', sourceType: 'BASE', alias: 'old' },
+      { id: 'd1', sourceType: 'COPY_VALUE', deriveSources: ['old'] },
+      { id: 'd2', sourceType: 'COPY_VALUE', deriveSources: ['d1'] },
+      { id: 'ok', sourceType: 'COPY_VALUE', deriveSources: ['a'] }
+    ]);
+    const notify = (variables?: { id: string }[]) => {
+      window.dispatchEvent(new MessageEvent('message', {
+        source: window.parent,
+        data: {
+          type: 'vosStartCommand', sessionId: 'host', variables: variables?.map(v => ({ ...v, type: 'STRING' }))
+        }
+      }));
+      service.sendVosSchemeChangedNotification(scheme);
+      return post.calls.mostRecent().args[0].derivedVariables;
+    };
+    expect(notify([{ id: 'a' }])).toEqual([{ id: 'ok', basedOn: ['a'] }]);
+    expect(notify([])).toEqual([]);
+    expect(notify()).toEqual([
+      { id: 'd1', basedOn: ['gone'] }, { id: 'd2', basedOn: ['gone'] }, { id: 'ok', basedOn: ['a'] }
+    ]);
   });
 
   it('should not send scheme changes without a host session', () => {

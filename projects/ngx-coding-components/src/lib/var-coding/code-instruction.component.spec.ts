@@ -61,6 +61,13 @@ describe('CodeInstructionComponent', () => {
     expect(result as unknown as string).toBe('<p>x</p>');
   });
 
+  it('only trusts instruction HTML after the shared policy removes event handlers', () => {
+    component.getSanitizedText('<p><strong>Keep</strong></p><img src=x onerror="/* fixture */">');
+    const trusted = sanitizer.bypassSecurityTrustHtml.calls.mostRecent().args[0] as string;
+    expect(trusted).not.toContain('onerror');
+    expect(trusted).toContain('<strong>Keep</strong>');
+  });
+
   it('editTextDialog_manualInstruction should not open when code is undefined', () => {
     component.code = undefined;
     component.editTextDialog_manualInstruction();

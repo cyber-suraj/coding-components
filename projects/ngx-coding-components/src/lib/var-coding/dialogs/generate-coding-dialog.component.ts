@@ -38,7 +38,7 @@ import {
   VariableCodingData
 } from '@iqbspecs/coding-scheme/coding-scheme.interface';
 import { normalizeVariableInfoType, ToTextFactory } from '@iqb/responses';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { SchemerService } from '../../services/schemer.service';
 import {
   createMathTableResultRule,
@@ -137,7 +137,7 @@ export class GenerateCodingDialogComponent {
   variableInfoText: string[] = [];
   selectedOption: string = '';
   selectedOptions: string[] = [];
-  positionLabels: string[] = [];
+  positionLabels: readonly string[] = [];
   selectedArrayPos: NonNullable<RuleSet['valueArrayPos']> = 'ANY_OPEN';
   booleanMultiSelections: boolean[] = [];
   multiChoiceOrderMatters = false;
@@ -172,7 +172,7 @@ export class GenerateCodingDialogComponent {
   geogebraBooleanValue: 'true' | 'false' = 'true';
 
   constructor(
-    @Inject(MAT_DIALOG_DATA) public varInfo: VariableInfo,
+    @Inject(MAT_DIALOG_DATA) public varInfo: VariableInfoInput,
     public translateService: TranslateService,
     public schemerService: SchemerService,
     public dialogRef: MatDialogRef<GenerateCodingDialogComponent>
@@ -194,7 +194,7 @@ export class GenerateCodingDialogComponent {
     this.isGeoGebraVariable = isGeoGebraVariableInfo(varInfo);
     this.geogebraExtractValue = this.isGeoGebraVariable;
 
-    if (varInfo.values?.length > 0) {
+    if (varInfo.values?.length) {
       this.elseMethod = varInfo.valuesComplete ? 'auto' : 'instruction';
 
       if (varInfo.multiple) {
@@ -210,7 +210,7 @@ export class GenerateCodingDialogComponent {
       this._options = varInfo.values.map((v, i) => ({
         value: typeof v.value === 'string' ? v.value : v.value.toString(),
         oldIndex: i,
-        label: v.label
+        label: v.label ?? ''
       }));
       this.resetOptions();
       return;

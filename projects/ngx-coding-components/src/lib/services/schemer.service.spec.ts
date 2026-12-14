@@ -466,9 +466,9 @@ describe('SchemerService', () => {
       const derived: VariableCodingData = {
         id: 'partial', sourceType: 'CONCAT_CODE', deriveSources: sources.map(source => source.id)
       };
-      expect(service.getVarInfoByCoding(derived)?.values.length).toBe(16);
+      expect(service.getVarInfoByCoding(derived)?.values?.length).toBe(16);
       derived.sourceParameters = { processing: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL'] };
-      const values = service.getVarInfoByCoding(derived)?.values.map(value => value.value);
+      const values = service.getVarInfoByCoding(derived)?.values?.map(value => value.value);
       expect(values?.length).toBe(80);
       expect(values).toContain('1_1_1_1');
       expect(values).toContain('1_1_1_x');
@@ -518,7 +518,7 @@ describe('SchemerService', () => {
           deriveSources: ['zero', 'other'],
           sourceParameters: { processing: [option as SourceProcessingType] }
         });
-        const values = info?.values.map(v => v.value);
+        const values = info?.values?.map(v => v.value);
         expect(values).toContain('0_x');
         expect(values).toContain('x_0');
         expect(values).toContain('0_0');

@@ -1,5 +1,5 @@
 import { Component, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
-import { CodingFactory } from '@iqb/responses/coding-factory';
+import { createBaseCoding } from '@ngx-coding-components/services/schemer-varlist-utils';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatIconButton } from '@angular/material/button';
@@ -13,9 +13,8 @@ import { SchemeCheckerComponent } from '@ngx-coding-components/scheme-checker/sc
 import { SchemerComponent } from '@ngx-coding-components/schemer/schemer.component';
 import { SchemerStandaloneMenuComponent } from '@ngx-coding-components/schemer-standalone-menu.component';
 import { UserRoleType } from '@ngx-coding-components/services/schemer.service';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { CodingScheme } from '@iqbspecs/coding-scheme';
-import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
 import sampleCodings1 from '../../sample-data/coding-scheme-1.json';
 import sampleVarList1 from '../../sample-data/var-list-1.json';
 
@@ -47,7 +46,7 @@ import sampleVarList1 from '../../sample-data/var-list-1.json';
       [varList]="varList1"
       [userRole]="userRole"
       [codingScheme]="codings1"
-      (varListChanged)="setNewVarlist($event)"
+      (varListImported)="setNewVarlist($event)"
       (userRoleChanged)="userRole = $event"
       (codingSchemeChanged)="setNewCodingScheme($event)"
       [style.height.px]="0"
@@ -109,7 +108,7 @@ import sampleVarList1 from '../../sample-data/var-list-1.json';
   schemas: [CUSTOM_ELEMENTS_SCHEMA]
 })
 export class AppComponent {
-  varList1 = sampleVarList1 as VariableInfo[];
+  varList1 = sampleVarList1 as VariableInfoInput[];
   codings1: CodingScheme | null = sampleCodings1 ?
     new CodingScheme(sampleCodings1.variableCodings) :
     null;
@@ -122,13 +121,10 @@ export class AppComponent {
     // ignore
   }
 
-  setNewVarlist(varList: VariableInfo[] | null) {
+  setNewVarlist(varList: VariableInfoInput[] | null) {
     if (varList) {
       this.varList1 = varList;
-      const variableCodings: VariableCodingData[] = [];
-      this.varList1.forEach(c => {
-        variableCodings.push(CodingFactory.createCodingVariable(c.id));
-      });
+      const variableCodings = varList.map(createBaseCoding);
       this.codings1 = new CodingScheme(variableCodings);
     }
   }

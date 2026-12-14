@@ -1,7 +1,8 @@
 import { CodingFactory } from '@iqb/responses/coding-factory';
 import { normalizeVariableInfoType } from '@iqb/responses';
 import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
+import { isSourceList } from './derived-variable-sources';
 import { analyzeVariableIdentifiers } from './schemer-identifier-validation';
 import { getCodingDependents, getRemovableOrphanBaseCodings, isEmptyVariableCoding } from './base-coding-cleanup';
 import { validateVariableList } from './variable-identifier-validation';
@@ -10,7 +11,7 @@ export type OrphanCodingDecision = 'TRANSFER' | 'START_EMPTY';
 
 export interface OrphanCodingConflict {
   candidates: VariableCodingData[];
-  current: VariableInfo;
+  current: VariableInfoInput;
   dependents: VariableCodingData[];
 }
 
@@ -34,16 +35,16 @@ const samePublicName = (
   second: { id: string; alias?: string }
 ): boolean => publicName(first).toLowerCase() === publicName(second).toLowerCase();
 
-const isFreshTarget = (coding: VariableCodingData, current: VariableInfo): boolean => (
+const isFreshTarget = (coding: VariableCodingData, current: VariableInfoInput): boolean => (
   coding.sourceType === (normalizeVariableInfoType(current.type) === 'NO_VALUE' ? 'BASE_NO_VALUE' : 'BASE') &&
   isEmptyVariableCoding(coding)
 );
 
-export const canTransferOrphanCoding = (coding: VariableCodingData, current: VariableInfo): boolean => (
+export const canTransferOrphanCoding = (coding: VariableCodingData, current: VariableInfoInput): boolean => (
   coding.sourceType === 'BASE' && normalizeVariableInfoType(current.type) !== 'NO_VALUE'
 );
 
-const createTarget = (variable: VariableInfo): VariableCodingData => ({
+const createTarget = (variable: VariableInfoInput): VariableCodingData => ({
   ...(normalizeVariableInfoType(variable.type) === 'NO_VALUE' ?
     CodingFactory.createBaseCodingVariable(variable.id, 'BASE_NO_VALUE') :
     CodingFactory.createCodingVariable(variable.id)),
@@ -53,7 +54,7 @@ const createTarget = (variable: VariableInfo): VariableCodingData => ({
 
 /** Offer recovery only for orphan groups that can be resolved without overwriting current work. */
 export const getOrphanCodingResolutionPlan = (
-  variables: VariableInfo[],
+  variables: VariableInfoInput[],
   codings: VariableCodingData[]
 ): OrphanCodingResolutionPlan => {
   const plan: OrphanCodingResolutionPlan = { conflicts: [], problems: [] };
@@ -114,7 +115,7 @@ const remapSolverExpression = (
   expression: string,
   codings: VariableCodingData[],
   resolvedCodings: VariableCodingData[],
-  replacements: Map<string, VariableInfo>
+  replacements: Map<string, VariableInfoInput>
 ): string | null => {
   let canPreserveReferences = true;
   const resolvedExpression = expression.replace(/\$\{([^{}]+)\}/g, (token, content: string) => {
@@ -144,7 +145,7 @@ const remapSolverExpression = (
 
 /** Build a new array; callers must recheck their snapshot before committing it. */
 export const resolveOrphanCodings = (
-  variables: VariableInfo[],
+  variables: VariableInfoInput[],
   codings: VariableCodingData[],
   decisions: OrphanCodingDecision[],
   discardedIds: string[] = []
@@ -164,7 +165,7 @@ export const resolveOrphanCodings = (
 
   const removable = getRemovableOrphanBaseCodings(variables, codings);
   const result = structuredClone(codings.filter(coding => !removable.has(coding)));
-  const replacements = new Map<string, VariableInfo>();
+  const replacements = new Map<string, VariableInfoInput>();
   plan.conflicts.forEach((conflict, index) => {
     const previous = selected[index][0];
     const targetIndex = result.findIndex(coding => coding.id === conflict.current.id);
@@ -194,7 +195,7 @@ export const resolveOrphanCodings = (
   resolved.forEach(coding => {
     // START_EMPTY intentionally leaves the old ID in place. Validation exposes
     // the missing source, and the derived coding stays editable for repair.
-    if (coding.deriveSources?.some(source => replacements.has(source))) {
+    if (isSourceList(coding.deriveSources) && coding.deriveSources.some(source => replacements.has(source))) {
       const originalSourceCounts = new Map<string, number>();
       const resolvedSourceCounts = new Map<string, number>();
       coding.deriveSources = coding.deriveSources.flatMap(source => {

@@ -1,6 +1,23 @@
-import { parseVarListInput } from './schemer-varlist-utils';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
+import { activateBaseVariableInfos, parseVarListInput } from './schemer-varlist-utils';
 
 describe('schemer-varlist-utils', () => {
+  it('updates writable entries when the selection also contains a frozen entry and a new variable', () => {
+    const writable: VariableInfoInput = { id: 'editable', type: 'NO_VALUE' };
+    const frozen = Object.freeze({ id: 'frozen', type: 'NO_VALUE' as const });
+    const hostList = [writable, frozen];
+    const activated = activateBaseVariableInfos(hostList, [
+      { id: 'new', sourceType: 'BASE_NO_VALUE' },
+      { id: 'frozen', sourceType: 'BASE_NO_VALUE' },
+      { id: 'editable', sourceType: 'BASE_NO_VALUE' }
+    ]);
+    expect(writable.type).toBe('STRING');
+    expect(frozen.type).toBe('NO_VALUE');
+    expect(hostList.length).toBe(2);
+    expect(activated.map(variable => variable.type)).toEqual(['STRING', 'STRING', 'STRING']);
+    expect(activated[0]).toBe(writable);
+  });
+
   describe('parseVarListInput', () => {
     it('should return [] for nullish/empty input', () => {
       expect(parseVarListInput(null)).toEqual([]);

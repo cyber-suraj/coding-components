@@ -59,15 +59,14 @@
               {{ "derive-processing.SOLVER_EXPRESSION" | translate }}:
               {{ varCoding.sourceParameters.solverExpression }}
             </div>
-            } @if (varCoding.deriveSources && varCoding.deriveSources.length ===
-            0) {
+            } @if (!sources.length) {
             <div class="no-sources">
               {{ "derive-sources.error" | translate }}
             </div>
             } @else {
             <div>
               {{ "derive-sources.label" | translate }}:
-              {{ varCoding.deriveSources || [] | varAlias : 10 }}
+              {{ sources | varAlias : 10 }}
             </div>
             } }
           </div>

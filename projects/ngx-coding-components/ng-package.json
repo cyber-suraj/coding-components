@@ -2,6 +2,7 @@
   "$schema": "../../node_modules/ng-packagr/ng-package.schema.json",
   "dest": "../../dist/ngx-coding-components",
   "allowedNonPeerDependencies": [
+    "dompurify",
     "@iqb/mathlive",
     "katex",
     "docx",

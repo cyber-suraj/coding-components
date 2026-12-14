@@ -23,7 +23,7 @@ import {
   CodeData,
   RuleSet
 } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { DialogContext } from '../../services/dialog-context';
 import {
   SelectCodeRuleReferenceDialogComponent,
@@ -71,7 +71,7 @@ export class CodeRulesComponent implements OnChanges, OnDestroy {
   @Output() codeRulesChanged = new EventEmitter<CodeData>();
   @Input() code: CodeData | undefined;
   @Input() userRole: UserRoleType = 'RW_MAXIMAL';
-  @Input() varInfo: VariableInfo | undefined;
+  @Input() varInfo: VariableInfoInput | undefined;
   @Input() fragmentMode: boolean | undefined;
   @ViewChild(MatTabGroup) ruleSetElement: MatTabGroup | undefined;
 

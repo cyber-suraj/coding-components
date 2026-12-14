@@ -1,108 +1,42 @@
 import { CodingSchemeFactory, CodingSchemeProblem } from '@iqb/responses';
 import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
+
+import { analyzeDerivedSources, isSourceList } from './derived-variable-sources';
 
 export const CYCLIC_DERIVATION_PROBLEM_TYPE = 'CYCLIC_DERIVATION';
 
 export type CodingSchemeValidationProblemType =
-  CodingSchemeProblem['type'] | typeof CYCLIC_DERIVATION_PROBLEM_TYPE;
+  CodingSchemeProblem['type'] | typeof CYCLIC_DERIVATION_PROBLEM_TYPE | 'AMBIGUOUS_SOURCE';
 
 export interface CodingSchemeValidationProblem extends
   Omit<CodingSchemeProblem, 'type'> {
   type: CodingSchemeValidationProblemType;
 }
 
-const isDerivedVariable = (coding: VariableCodingData): boolean => (
-  coding.sourceType !== 'BASE' && coding.sourceType !== 'BASE_NO_VALUE'
-);
+function problem(coding: VariableCodingData, type: CodingSchemeValidationProblemType): CodingSchemeValidationProblem {
+  return {
+    type, breaking: true, variableId: coding.alias || coding.id, variableLabel: coding.label || ''
+  };
+}
 
-const getProblemVariableId = (coding: VariableCodingData): string => (
-  coding.alias || coding.id
-);
+export const getCyclicDerivationProblems = (codings: VariableCodingData[]): CodingSchemeValidationProblem[] => {
+  const { cyclic } = analyzeDerivedSources(codings);
+  return codings.filter(c => cyclic.has(c)).map(c => problem(c, CYCLIC_DERIVATION_PROBLEM_TYPE));
+};
 
-const createCodingResolver = (
-  variableCodings: VariableCodingData[]
-): ((reference: string) => VariableCodingData | undefined) => {
-  const codingsById = new Map<string, VariableCodingData>();
-  const codingsByAlias = new Map<string, VariableCodingData[]>();
-
-  variableCodings.forEach(coding => {
-    codingsById.set(coding.id, coding);
-    if (coding.alias) {
-      codingsByAlias.set(coding.alias, [
-        ...(codingsByAlias.get(coding.alias) || []),
-        coding
-      ]);
+export function validateCodingScheme(baseVariables: VariableInfoInput[], codings: VariableCodingData[]) {
+  const { cyclic, ambiguous, missing } = analyzeDerivedSources(codings, new Set(baseVariables.map(v => v.id)));
+  // The engine iterates source arrays. Report malformed imports as missing without rewriting the saved scheme.
+  const validationCodings = codings.map(c => (c.deriveSources === undefined || isSourceList(c.deriveSources) ?
+    c : { ...c, deriveSources: [] }));
+  const problems: CodingSchemeValidationProblem[] = [...CodingSchemeFactory.validate(baseVariables, validationCodings)];
+  codings.forEach(c => {
+    if (cyclic.has(c)) problems.push(problem(c, CYCLIC_DERIVATION_PROBLEM_TYPE));
+    if (ambiguous.has(c)) problems.push(problem(c, 'AMBIGUOUS_SOURCE'));
+    if (missing.has(c) && !problems.some(p => p.type === 'SOURCE_MISSING' && p.variableId === (c.alias || c.id))) {
+      problems.push(problem(c, 'SOURCE_MISSING'));
     }
   });
-
-  return (reference: string): VariableCodingData | undefined => {
-    const codingById = codingsById.get(reference);
-    if (codingById) return codingById;
-
-    const codingsForAlias = codingsByAlias.get(reference) || [];
-    return codingsForAlias.length === 1 ? codingsForAlias[0] : undefined;
-  };
-};
-
-export const getCyclicDerivationProblems = (
-  variableCodings: VariableCodingData[]
-): CodingSchemeValidationProblem[] => {
-  const resolveCoding = createCodingResolver(variableCodings);
-  const visitState = new Map<string, 'visiting' | 'visited'>();
-  const path: string[] = [];
-  const cyclicCodingIds = new Set<string>();
-
-  const markCycle = (cycleStartCodingId: string): void => {
-    const cycleStartIndex = path.indexOf(cycleStartCodingId);
-    if (cycleStartIndex < 0) return;
-
-    path.slice(cycleStartIndex).forEach(codingId => {
-      cyclicCodingIds.add(codingId);
-    });
-  };
-
-  const visitCoding = (coding: VariableCodingData): void => {
-    const currentState = visitState.get(coding.id);
-    if (currentState === 'visiting') {
-      markCycle(coding.id);
-      return;
-    }
-
-    if (currentState === 'visited') return;
-
-    visitState.set(coding.id, 'visiting');
-    path.push(coding.id);
-
-    (coding.deriveSources || []).forEach(sourceReference => {
-      const sourceCoding = resolveCoding(sourceReference);
-      if (sourceCoding && isDerivedVariable(sourceCoding)) {
-        visitCoding(sourceCoding);
-      }
-    });
-
-    path.pop();
-    visitState.set(coding.id, 'visited');
-  };
-
-  variableCodings
-    .filter(isDerivedVariable)
-    .forEach(visitCoding);
-
-  return variableCodings
-    .filter(coding => cyclicCodingIds.has(coding.id))
-    .map(coding => ({
-      type: CYCLIC_DERIVATION_PROBLEM_TYPE,
-      breaking: true,
-      variableId: getProblemVariableId(coding),
-      variableLabel: coding.label || ''
-    }));
-};
-
-export const validateCodingScheme = (
-  baseVariables: VariableInfo[],
-  variableCodings: VariableCodingData[]
-): CodingSchemeValidationProblem[] => [
-  ...CodingSchemeFactory.validate(baseVariables, variableCodings),
-  ...getCyclicDerivationProblems(variableCodings)
-];
+  return problems;
+}

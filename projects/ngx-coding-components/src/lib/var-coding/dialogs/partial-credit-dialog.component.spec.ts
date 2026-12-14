@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SourceType } from '@iqbspecs/coding-scheme';
 import translations from '../../../../translations/de.json';
@@ -24,6 +24,7 @@ describe('rendered partial-credit source parameters', () => {
         providers: [
           provideNoopAnimations(),
           { provide: MAT_DIALOG_DATA, useValue: original },
+          { provide: MatDialogRef, useValue: jasmine.createSpyObj('MatDialogRef', ['close']) },
           { provide: SchemerService, useValue: service }
         ]
       }).compileComponents();

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { Subject } from 'rxjs';
 import { DialogContext } from './dialog-context';
 import { SchemerService } from './schemer.service';
@@ -30,7 +30,7 @@ export class SchemerFacadeService {
     private dialog: MatDialog
   ) {}
 
-  setVarList(value: VariableInfo[]): void {
+  setVarList(value: VariableInfoInput[]): void {
     this.schemerService.setVarList(value);
   }
 

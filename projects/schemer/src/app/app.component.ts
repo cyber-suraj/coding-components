@@ -3,8 +3,7 @@ import {
 } from '@angular/core';
 import { Subject, takeUntil } from 'rxjs';
 
-import { CodingFactory } from '@iqb/responses/coding-factory';
-import { normalizeVariableInfoType } from '@iqb/responses';
+import { createBaseCoding } from '@ngx-coding-components/services/schemer-varlist-utils';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import {
@@ -18,10 +17,9 @@ import {
 } from '@ngx-coding-components/dialogs/message-dialog.component';
 import { SchemerComponent } from '@ngx-coding-components/schemer/schemer.component';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { CodingScheme, CodingSchemeVersionMajor, CodingSchemeVersionMinor } from '@iqbspecs/coding-scheme';
-import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VeronaAPIService, VosStartCommand } from './verona-api.service';
+import { VeronaAPIService } from './verona-api.service';
 
 @Component({
   selector: 'app-root',
@@ -39,7 +37,7 @@ import { VeronaAPIService, VosStartCommand } from './verona-api.service';
         [userRole]="userRole()"
         [codingScheme]="codings()"
         (userRoleChanged)="setUserRole($event)"
-        (varListChanged)="setNewVarlist($event)"
+        (varListImported)="setNewVarlist($event)"
         (codingSchemeChanged)="setNewCodingScheme($event)"
         [style.height.px]="0"></schemer-standalone-menu>
     }
@@ -71,7 +69,7 @@ import { VeronaAPIService, VosStartCommand } from './verona-api.service';
 export class AppComponent implements OnInit, OnDestroy {
   private ngUnsubscribe = new Subject<void>();
   isStandalone: boolean = window === window.parent;
-  readonly varList = signal<VariableInfo[]>([]);
+  readonly varList = signal<VariableInfoInput[]>([]);
   readonly codings = signal<CodingScheme | null>(null);
   readonly userRole = signal<UserRoleType>('RW_MAXIMAL');
   title = 'schemer';
@@ -85,41 +83,32 @@ export class AppComponent implements OnInit, OnDestroy {
     this.veronaAPIService.sendVosReadyNotification(this.veronaAPIService.metadata);
     this.veronaAPIService.vosStartCommand
       .pipe(takeUntil(this.ngUnsubscribe))
-      .subscribe((message: VosStartCommand) => {
+      .subscribe(message => {
         const variables = message.variables || [];
         this.varList.set(variables);
-        let codings: CodingScheme;
-        if (message.codingScheme) {
-          const compareVersionResult = CodingScheme.checkVersion(message.codingScheme);
-          if (compareVersionResult !== 'OK') {
-            let messageTextKey = 'schemer.version-mismatch.major-less';
-            if (compareVersionResult === 'MINOR_GREATER') {
-              messageTextKey = 'schemer.version-mismatch.minor-greater';
-            } else if (compareVersionResult === 'MAJOR_GREATER') {
-              messageTextKey = 'schemer.version-mismatch.major-greater';
+        const { scheme: codings, versionStatus: compareVersionResult } = message;
+        this.codings.set(codings);
+        if (compareVersionResult !== 'OK') {
+          let messageTextKey = 'schemer.version-mismatch.major-less';
+          if (compareVersionResult === 'MINOR_GREATER') {
+            messageTextKey = 'schemer.version-mismatch.minor-greater';
+          } else if (compareVersionResult === 'MAJOR_GREATER') {
+            messageTextKey = 'schemer.version-mismatch.major-greater';
+          }
+          this.messageDialog.open(MessageDialogComponent, {
+            width: '400px',
+            data: <MessageDialogData>{
+              title: this.translate.instant('schemer.version-mismatch.title'),
+              content: this.translate.instant('schemer.version-mismatch.content', {
+                mismatch: this.translate.instant(messageTextKey),
+                major: CodingSchemeVersionMajor,
+                minor: CodingSchemeVersionMinor
+              }),
+              closeButtonLabel: this.translate.instant('close'),
+              type: MessageType.warning
             }
-            this.messageDialog.open(MessageDialogComponent, {
-              width: '400px',
-              data: <MessageDialogData>{
-                title: this.translate.instant('schemer.version-mismatch.title'),
-                content: this.translate.instant('schemer.version-mismatch.content', {
-                  mismatch: this.translate.instant(messageTextKey),
-                  major: CodingSchemeVersionMajor,
-                  minor: CodingSchemeVersionMinor
-                }),
-                closeButtonLabel: this.translate.instant('close'),
-                type: MessageType.warning
-              }
-            });
-          }
-          codings = new CodingScheme(message.codingScheme);
-          this.codings.set(codings);
-          if (compareVersionResult !== 'OK') {
-            this.emitCodingSchemeChanged();
-          }
-        } else {
-          codings = new CodingScheme([]);
-          this.codings.set(codings);
+          });
+          this.emitCodingSchemeChanged();
         }
         // Recovery needs the original alias namespace to identify each SOLVER source.
         // The conflict resolution applies the host variables after the user's decision.
@@ -131,14 +120,8 @@ export class AppComponent implements OnInit, OnDestroy {
             }
             if (codingForBaseVariable) {
               codingForBaseVariable.alias = vi.alias || vi.id;
-            } else if (normalizeVariableInfoType(vi.type) === 'NO_VALUE') {
-              const newNoValueBaseVar = CodingFactory.createBaseCodingVariable(vi.id, 'BASE_NO_VALUE');
-              if (vi.alias) newNoValueBaseVar.alias = vi.alias;
-              codings.variableCodings.push(newNoValueBaseVar);
             } else {
-              const newBaseVar = CodingFactory.createCodingVariable(vi.id);
-              if (vi.alias) newBaseVar.alias = vi.alias;
-              codings.variableCodings.push(newBaseVar);
+              codings.variableCodings.push(createBaseCoding(vi));
             }
           });
         }
@@ -157,13 +140,10 @@ export class AppComponent implements OnInit, OnDestroy {
     this.veronaAPIService.sendVosSchemeChangedNotification(this.codings());
   }
 
-  setNewVarlist(varList: VariableInfo[] | null) {
+  setNewVarlist(varList: VariableInfoInput[] | null) {
     if (varList) {
       this.varList.set(varList);
-      const variableCodings: VariableCodingData[] = [];
-      varList.forEach(c => {
-        variableCodings.push(CodingFactory.createCodingVariable(c.id));
-      });
+      const variableCodings = varList.map(createBaseCoding);
       this.codings.set(new CodingScheme(variableCodings));
     }
   }

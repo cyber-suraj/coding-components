@@ -1,0 +1,565 @@
+{
+  "close": "Close",
+  "filter-by": "Filter by...",
+  "copied-to-clipboard": "Copied to clipboard",
+  "varList": {
+    "base": "Base variables",
+    "derived": "Derived variables",
+    "add": "Add derived variable",
+    "delete": "Delete variable(s)",
+    "rename": "Rename variable",
+    "load-save-user-role": "Load / save / set user rights",
+    "incompatible-import": "This variable list uses a format that the host application cannot import. The current unit stays open.",
+    "load-variables": "Load variable list",
+    "load-coding-scheme": "Load coding scheme",
+    "save-coding-scheme": "Save coding scheme",
+    "role": {
+      "ro": "Role: read-only",
+      "rw-minimal": "Role: RW minimal",
+      "rw-maximal": "Role: RW maximal"
+    },
+    "more-actions": "More actions",
+    "info": "Info",
+    "copy": "Copy coding",
+    "copy-code": "Copy code",
+    "paste-code": "Paste code",
+    "check": "Check coding scheme syntax",
+    "show": "Show coding scheme",
+    "activate-base-no-value": "Activate base variable without value",
+    "export-variable": "Export variable",
+    "import-variable": "Import variable",
+    "derived-tree": {
+      "title": "List of derivations",
+      "error": "Cannot display: circular reference",
+      "no-sources": "(No sources)"
+    }
+  },
+  "schemer": {
+    "info": {
+      "title": "Schemer – information",
+      "intro": "The schemer creates and edits coding schemes for variables.",
+      "feature-base-title": "Base variables",
+      "feature-base-desc": "are the basis of the coding.",
+      "feature-derived-title": "Derived variables",
+      "feature-derived-desc": "can take over or calculate values from other variables.",
+      "version-text": "The coding scheme is written in the format '@iqbspecs/coding-scheme' and always exported with version {{major}}.{{minor}}.",
+      "compatibility-hint": "When older files (without a version field or with an older version) are loaded, their codings are taken over and written in the current format ({{major}}.{{minor}}) on the next save or export."
+    },
+    "version-mismatch": {
+      "title": "Attention: different data version",
+      "content": "You have loaded a coding scheme with a different data version: {{mismatch}}.\nAfter saving, the scheme has version {{major}}.{{minor}}.",
+      "minor-greater": "Higher minor version",
+      "major-greater": "Higher major version",
+      "major-less": "Lower major version"
+    },
+    "export": {
+      "title": "Export variable",
+      "no-scheme": "No coding scheme or no variables available.",
+      "select": {
+        "title": "Export variable",
+        "prompt": "Please select a variable",
+        "ok": "Export"
+      }
+    },
+    "import": {
+      "title": "Import variable",
+      "no-scheme": "No coding scheme loaded.",
+      "invalid-format": "Invalid import format.",
+      "missing-id": "The import contains no variable ID.",
+      "invalid-identifiers": "The import contains invalid or duplicate variable IDs.",
+      "overwrite": {
+        "title": "Overwrite variable?",
+        "content": "The variable \"{{variable}}\" already exists. Overwrite it?",
+        "confirm": "Overwrite"
+      },
+      "error": {
+        "title": "Import variable - error",
+        "unknown": "Unknown error during import."
+      }
+    },
+    "add": {
+      "error": {
+        "title": "New variable - error"
+      }
+    },
+    "delete": {
+      "title": "Delete variable/coding",
+      "prompt": "Derived variables and orphaned base variables are deleted completely. For base variables, the coding is deleted.",
+      "ok": "Delete"
+    },
+    "rename": {
+      "title": "Rename variable",
+      "prompt": "Please enter the new ID of the variable \"{{variable}}\".",
+      "placeholder": "Variable ID",
+      "save": "Save",
+      "select-derived-first": "Please select a derived variable first.",
+      "error": {
+        "title": "Rename variable - error"
+      }
+    },
+    "activate-base-no-value": {
+      "title": "Activate base variable without value",
+      "prompt": "Please select a variable.",
+      "ok": "Activate"
+    },
+    "copy": {
+      "title": "Copy coding of \"{{variable}}\"",
+      "prompt": "The coding of the target variable(s) will be overwritten.",
+      "ok": "Copy"
+    }
+  },
+  "message-dialog": {
+    "default-title": {
+      "error": "Attention: error",
+      "warning": "Attention: warning",
+      "info": "Information"
+    }
+  },
+  "status-label": {
+    "NO_CODING": "No coding available",
+    "INVALID": "Invalid response value",
+    "CODING_INCOMPLETE": "Coding incomplete",
+    "CODING_ERROR": "Coding error",
+    "CODING_COMPLETE": "A code was assigned",
+    "SOURCE_MISSING": "At least one of the source variables is missing or has an invalid status",
+    "DERIVE_ERROR": "Error in derivation",
+    "VALUE_DERIVED": "Value derived successfully",
+    "UNSET": "New variable",
+    "NOT_REACHED": "No interaction possible yet",
+    "DISPLAYED": "Was displayed",
+    "VALUE_CHANGED": "Value changed"
+  },
+  "coding": {
+    "id": "Variable",
+    "status": "Status",
+    "value": "Value",
+    "code": "Code",
+    "score": "Score",
+    "rule": "Rule",
+    "vars-with-codes-only": "Only variables with codes",
+    "raw-responses": "Show raw responses",
+    "transformed": "Transformed",
+    "transformed-values": "Transformed values (fragmenting)",
+    "transformed-values-unavailable": "Transformed values are not available because no variable codings were passed.",
+    "autocoder": "Autocoder: {{autocoder}}",
+    "scheme-format": "Coding scheme format: {{format}}",
+    "instruction": "Instruction",
+    "variable": "Variable",
+    "result": "Result",
+    "state": "Status",
+    "subform": "Subform",
+    "result-header": "Responses after coding",
+    "generate": {
+      "dialog-title": "Generate variable information / coding: variable",
+      "title": "Suggestion for generating the coding scheme:",
+      "no-var-info": "No variable information is available for this variable.",
+      "model": {
+        "none": "No coding suggestion could be found for this variable.",
+        "single-choice-some": "Please select the value for \"correct\":",
+        "single-choice-long-version": "Long format",
+        "single-choice-short-version-text": "One code is created for the correct option and a second code for all other response values.",
+        "single-choice-long-version-text": "One code is created for each option, plus an error for an invalid value.",
+        "single-choice-many": "Please select the value for \"correct\":",
+        "new-coding-choice-no-selection": "Two codes are created (correct and incorrect). Please enter the correct value after they are created.",
+        "multi-choice": "Please select the value or values for \"correct\":",
+        "multi-choice-order-prompt": "Does the order matter?",
+        "multi-choice-drag-prompt": "Please drag the values to the positions you want (note that the order now matters):",
+        "multi-choice-yes": "The order of the values in the list matches the order of the value positions.",
+        "multi-choice-no": "The order of the values in the list does not matter.",
+        "boolean-multi": "Hotspot selection per area (yes/no)",
+        "integer": "A code is created for numeric rules.",
+        "simple-input": "A code is created for a text input.",
+        "simple-input-not-numeric": "The text input is read as text (possibly several lines, one line per value).",
+        "simple-input-numeric": "Read the text input as a number? (one line per value, a new line for another value):",
+        "geogebra-boolean": "The GeoGebra value is coded as a true/false value.",
+        "math-table": "Math table: a coding structure for the structured response format is created."
+      },
+      "geogebra": {
+        "extract-value": "Code the GeoGebra value after '='",
+        "mode-prompt": "How should the GeoGebra value be coded?",
+        "mode-numeric": "Number",
+        "mode-angle": "Angle",
+        "mode-point": "Point",
+        "mode-boolean": "True/false",
+        "mode-text": "Text",
+        "boolean-prompt": "Which value is correct?",
+        "point-x": "x-coordinate",
+        "point-y": "y-coordinate"
+      },
+      "math-table": {
+        "mode-prompt": "Which coding structure should be created?",
+        "mode-result-auto": "Check the result row automatically",
+        "mode-manual": "Check the working manually",
+        "expected-result": "Expected result",
+        "expected-result-hint": "The value is compared with the result row of the math table."
+      },
+      "else-method": {
+        "prompt": "Method for the remaining responses",
+        "auto": "All others - automatic",
+        "instruction": "All others - manual",
+        "none": "none"
+      },
+      "lower-limit": "Lower limit",
+      "upper-limit": "Upper limit",
+      "warning": "Attention: existing coding information will be deleted.",
+      "true-code": "Value for the \"correct\" code",
+      "empty-value": "Please enter a value",
+      "invalid-number": "Please enter a valid number",
+      "invalid-range": "Please enter a valid range",
+      "only-one-lower-limit": "Please enter only one value for the lower limit",
+      "only-one-upper-limit": "Please enter only one value for the upper limit",
+      "action": "Generate coding"
+    }
+  },
+  "dialog-close": "Close",
+  "dialog-save": "Save",
+  "dialog-cancel": "Cancel",
+  "dialog-empty": "Delete all",
+  "dialog-no-variables": "No variables available.",
+  "data-error": {
+    "invalid-format": "This data format cannot be processed.",
+    "base-variables-missing": "No base variables are defined. Please go to the editor to define elements that produce responses. The editor in use may be outdated.",
+    "variable-id": {
+      "double": "This variable ID already exists. A coding scheme may use a variable ID only once, regardless of upper or lower case.",
+      "character": "A variable ID must contain at least one character and may only use ASCII letters, digits and the characters '_' and '-'. Umlauts, spaces and other special characters are not allowed."
+    }
+  },
+  "coding-status": {
+    "WARNING": "Warnings (can be ignored)",
+    "ERROR": "Problems that prevent coding",
+    "OK": "No problems"
+  },
+  "show-coding": {
+    "simple-mode-label": "Short text mode"
+  },
+  "id": "ID",
+  "description-position": "Position/assignment",
+  "page": "Page",
+  "page.tooltip": "Page number of the variable in the test",
+  "code-model": {
+    "prompt": "Code display",
+    "NONE": "Rules and instructions",
+    "MANUAL_AND_RULES": "Rules and instructions",
+    "RULES_ONLY": "Rules only",
+    "MANUAL_ONLY": "Instructions only"
+  },
+  "click": {
+    "coding-as-text": "Coding as text",
+    "smart-schemer": "Generate variable information / coding",
+    "deactivate-base-var": "Deactivate variable"
+  },
+  "code-model-parameter": {
+    "max-score": "Maximum score"
+  },
+  "derive-sources": {
+    "label": "Source variables",
+    "prompt": "Source variable(s)",
+    "error": "No source defined"
+  },
+  "derive-method": {
+    "label": "Derivation method",
+    "prompt": "Derivation method",
+    "BASE": "Base variable",
+    "COPY_VALUE": "Copy value",
+    "CONCAT_CODE": "Concatenate codes",
+    "SUM_CODE": "Sum codes",
+    "SUM_SCORE": "Sum scores",
+    "UNIQUE_VALUES": "Check uniqueness",
+    "SOLVER": "Mathematical expression (solver)",
+    "MANUAL": "Manual"
+  },
+  "derive-processing": {
+    "prompt": "Base/derivation parameters",
+    "TO_LOWER_CASE": "Convert to lower case",
+    "TO_NUMBER": "Convert to number",
+    "REMOVE_ALL_SPACES": "Remove all spaces",
+    "REMOVE_DISPENSABLE_SPACES": "Remove dispensable spaces",
+    "TAKE_DISPLAYED_AS_VALUE_CHANGED": "Displayed = value changed",
+    "TAKE_NOT_REACHED_AS_VALUE_CHANGED": "Not reached = value changed",
+    "TAKE_EMPTY_AS_VALID": "Empty response value is valid",
+    "TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL": "Treat displayed source responses as 0 after processing has started",
+    "TAKE_EMPTY_AS_ZERO_IF_PARTIAL": "Treat empty invalid source responses as 0 after processing has started",
+    "TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL_CONCAT_CODE": "Replace displayed source responses with x after processing has started",
+    "TAKE_EMPTY_AS_ZERO_IF_PARTIAL_CONCAT_CODE": "Replace empty invalid source responses with x after processing has started",
+    "partial-credit-help": "Replacement applies only within this derivation and requires at least one regularly coded response. Entirely unprocessed responses or only empty invalid responses are not scored automatically. Pending codings remain pending. Empty means null, empty text or an empty list; false and 0 are not empty responses.",
+    "SORT": "Sort values",
+    "SOLVER_EXPRESSION": "Expression for solver",
+    "solver-source-warning": {
+      "unselected-sources": "Warning: Variables referenced in the solver expression are not selected as source variables"
+    },
+    "solver-insert-source": {
+      "label": "Insert source variable"
+    },
+    "solver-test": {
+      "title": "Solver test",
+      "action": "Test",
+      "result": "Result",
+      "no-sources": "No source variable selected.",
+      "error-expression-missing": "Please enter a solver expression.",
+      "error-sources-missing": "Please select at least one source variable.",
+      "error-unselected-source": "The expression refers to source(s) that are not selected",
+      "error-invalid-value": "Please check the numeric test value",
+      "error-evaluation": "The expression could not be evaluated. Please check the syntax, the variable names and the numeric test values."
+    },
+    "solver-help": {
+      "title": "Syntax help for solver expressions",
+      "description": "Solver expressions are evaluated with math.js. Use numbers, operators and math.js functions; refer to source variables with ${VariableName} or ${VariableID}.",
+      "policy-description": "Optionally specify a fragment index and how empty or non-numeric values are handled. Available policies are INC, ERROR, or a numeric replacement value; ERROR is the default.",
+      "examples-title": "Examples:",
+      "examples": {
+        "arithmetic": "simple arithmetic",
+        "variables": "add values from two source variables",
+        "function": "calculate and round a percentage",
+        "condition": "condition: result is 1 when points are at least 5, otherwise 0",
+        "fragment": "use the numerator (fragment 0) of a fraction; mark empty values incomplete and non-numeric values as errors (equivalent to ${Bruch[0]:INC:ERROR})",
+        "policies": "use a summand; replace empty values with 0 and mark non-numeric values incomplete"
+      },
+      "docs-link": "Open math.js syntax"
+    }
+  },
+  "processing": {
+    "label": "General parameters for processing the response",
+    "prompt": "Response processing and fragments",
+    "IGNORE_CASE": "Ignore upper/lower case",
+    "IGNORE_ALL_SPACES": "Remove all spaces",
+    "IGNORE_DISPENSABLE_SPACES": "Remove double spaces",
+    "SORT_ARRAY": "Sort values",
+    "REPLAY_REQUIRED": "Coding requires the complete unit view (replay)",
+    "ATTACHMENT": "Coding requires a separate file (image, audio)",
+    "CODER_TRAINING_REQUIRED": "Increased coder training effort"
+  },
+  "fragmenting": {
+    "prompt": "Fragment(s)",
+    "tooltip": "Regular expression to extract parts of the response"
+  },
+  "manual-instruction": {
+    "code": {
+      "title": "Instructions for manual coding",
+      "prompt-edit": "Edit instructions for manual coding",
+      "wipe": "Delete all instructions",
+      "error-residual-auto": "In the normal automatic case for \"all other responses\", instructions for manual coding are not used.",
+      "error-intended-incomplete": "If an automatic code for \"intentionally incomplete\" is defined, instructions for manual coding are never used."
+    },
+    "coding": {
+      "title": "General instructions",
+      "prompt-edit": "Edit general instructions",
+      "wipe": "Delete all general instructions",
+      "source": "Source"
+    }
+  },
+  "code": {
+    "header": "Codes",
+    "prompt": {
+      "add": "Add code",
+      "add-NO_CREDIT": "Code \"incorrect\"",
+      "add-FULL_CREDIT": "Code \"correct\"",
+      "add-PARTIAL_CREDIT": "Code \"partially correct\"",
+      "add-RESIDUAL": "Incorrect: all other responses",
+      "add-RESIDUAL_AUTO": "Incorrect: all other responses - AUTOMATIC",
+      "add-TO_CHECK": "Code \"to check\"",
+      "add-INTENDED_INCOMPLETE": "Intentionally incomplete",
+      "add-UNSET": "Universal code",
+      "add-is-empty": "Add code for \"empty response\"",
+      "add-is-null": "Add code for \"null value\"",
+      "delete": "Delete code",
+      "auto-coding": "Rules for automatic coding",
+      "sort": "Sort codes numerically"
+    },
+    "type-label": {
+      "NO_CREDIT": "incorrect",
+      "FULL_CREDIT": "correct",
+      "PARTIAL_CREDIT": "partially correct",
+      "INTENDED_INCOMPLETE": "coding is meant to be incomplete",
+      "RESIDUAL": "incorrect",
+      "RESIDUAL_AUTO": "incorrect - AUTOMATIC",
+      "TO_CHECK": "to check",
+      "UNSET": "-"
+    },
+    "error-message": {
+      "residual-exists": "A code for \"all other responses\" already exists.",
+      "nothing-to-paste": "No code has been copied.",
+      "fatal-error": "A serious error has occurred",
+      "type-not-supported": "This code type is not supported.",
+      "no-access": "You do not have the access rights for this action."
+    },
+    "paste-warning": {
+      "title": "Paste code?",
+      "content": "The copied code may not fully fit the target variable. Check the coding after pasting.",
+      "confirm": "Paste anyway",
+      "array-reference": "The code contains position references for multiple responses.",
+      "fragment-reference": "The code contains fragment references.",
+      "numeric-rule": "The code contains numeric rules.",
+      "boolean-rule": "The code contains true/false rules."
+    },
+    "post-paste-validation": {
+      "title": "Code pasted",
+      "content": "The code was pasted; the target coding now has new validation problems:"
+    },
+    "no-codes": "No codes are defined yet.",
+    "is-invalid": "No code is assigned; the status is \"invalid\"/INVALID.",
+    "make-invalid": "Mark value as invalid",
+    "make-not-invalid": "Mark value as valid",
+    "id": "Code",
+    "description": "Code label",
+    "score": "Score",
+    "has-rule-warning": {
+      "autocode": "This code contains rules for automatic coding.",
+      "manual": "This code contains instructions for manual coding.",
+      "manual-else": "This code contains instructions for manual coding. However, the rule \"all other responses\" codes all cases automatically and conclusively."
+    },
+    "type": {
+      "label": "Code type",
+      "UNSET": "-",
+      "FULL_CREDIT": "correct",
+      "PARTIAL_CREDIT": "partially correct",
+      "NO_CREDIT": "incorrect",
+      "RESIDUAL": "All other responses (manual)",
+      "RESIDUAL_AUTO": "All other responses (automatic)"
+    }
+  },
+  "rule-set": {
+    "prompt": {
+      "add": "Add rule set",
+      "delete": "Delete rule set",
+      "operator": "Link between rule sets"
+    },
+    "delete-error": "There must be at least one rule set",
+    "reference": {
+      "label": "Position in the value array",
+      "title": "Change position in the value array",
+      "prompt": "The rules apply to all existing values, at least one value, a specific position, or the sum or length of the value array.",
+      "any": "All existing values must match",
+      "any-open": "At least one value must match",
+      "any-help": "Additional non-matching values prevent a match. Example: [matching, non-matching] → no match.",
+      "any-open-help": "Additional non-matching values are allowed. Example: [matching, non-matching] → match. Exception: With the “Empty input” rule, an empty array [] can also match.",
+      "sum": "Sum",
+      "length": "Length",
+      "specific": "Specific position"
+    }
+  },
+  "rule": {
+    "prompt": {
+      "add": "Add rule",
+      "add-alternate": "Add alternative rule",
+      "delete": "Delete rule",
+      "change": "Change rule",
+      "add-parameter": "Add rule parameter",
+      "delete-parameter": "Delete rule parameter",
+      "operator": "Link between rules"
+    },
+    "no-rules": "No rules set.",
+    "no-ruleset": "No rule set created.",
+    "group-string": "Characters/text",
+    "group-numeric": "Numeric",
+    "group-logic": "Logical",
+    "MATCH": "Match",
+    "MATCH.description": "Characters/text are checked for a match.",
+    "MATCH_REGEX": "Regular expression",
+    "MATCH_REGEX.description": "A regular expression is used for the check.",
+    "NUMERIC_MATCH": "Match",
+    "NUMERIC_MATCH.description": "The value is checked for an exact match with a number.",
+    "NUMERIC_RANGE": "Outdated range rule in use; select the current one in the menu. ",
+    "NUMERIC_RANGE.description": "",
+    "NUMERIC_FULL_RANGE": "Range",
+    "NUMERIC_FULL_RANGE.description": "The value must be greater than or equal to the first value and less than or equal to the second value.",
+    "NUMERIC_LESS_THAN": "Less than",
+    "NUMERIC_LESS_THAN.description": "The value must be less than this value.",
+    "NUMERIC_MORE_THAN": "Greater than",
+    "NUMERIC_MORE_THAN.description": "The value must be greater than this value.",
+    "NUMERIC_MAX": "Less than or equal to",
+    "NUMERIC_MAX.description": "The value must be less than or equal to this value.",
+    "NUMERIC_MIN": "Greater than or equal to",
+    "NUMERIC_MIN.description": "The value must be greater than or equal to this value.",
+    "NO_OTHER_MATCHES": "No other matches",
+    "NO_OTHER_MATCHES.description": "No values are allowed other than those named in the matches (for an array/list).",
+    "IS_EMPTY": "Empty input",
+    "IS_EMPTY.description": "This code is set when an empty value needs special handling (default: status \"invalid\").",
+    "IS_NULL": "Technically 'null'",
+    "IS_NULL.description": "Some elements can also return 'null' as a value to indicate a particular state.",
+    "IS_TRUE": "True",
+    "IS_TRUE.description": "The value must be TRUE.",
+    "IS_FALSE": "False",
+    "IS_FALSE.description": "The value must be FALSE.",
+    "operator.true": "AND",
+    "operator.false": "OR",
+    "info-choice-operator": "The rules are linked with AND",
+    "info-choice-operator-error": "Error: the rules are linked with OR",
+    "reference": {
+      "label": "Fragment",
+      "title": "Change fragment",
+      "prompt": "This rule applies to any fragment or to a specific one.",
+      "any": "Any",
+      "specific": "Specific"
+    }
+  },
+  "coding-problem": {
+    "VACANT": "No codes and not derived. (Value copied)",
+    "RULE_PARAMETER_COUNT_MISMATCH": "Invalid number of code parameters.",
+    "SOURCE_MISSING": "Source not found. (Base variable not in the definition, or derivation without a source)",
+    "INVALID_SOURCE": "Invalid source.",
+    "RULE_REGEX_INVALID": "Invalid regular expression in the rule.",
+    "RULE_PARAMETER_INVALID": "Invalid parameter in the rule.",
+    "RULE_NUMERIC_RANGE_INVALID": "Invalid numeric range in the rule.",
+    "RULESET_VALUE_ARRAY_POS_INVALID": "Invalid position in the value array in the rule set.",
+    "ONLY_ONE_SOURCE": "A derivation should have more than one source.",
+    "VALUE_COPY_NOT_FROM_BASE": "A value was copied, but not from a base variable.",
+    "MORE_THAN_ONE_SOURCE": "A value was copied, but there is more than one source.",
+    "AMBIGUOUS_SOURCE": "A source reference refers to more than one variable.",
+    "CYCLIC_DERIVATION": "Cyclic derivation: this variable is part of a derivation cycle."
+  },
+  "codebook": {
+    "coding": {
+      "training-requirement-filter": "Increased coder training effort",
+      "training-requirement-all": "All variables",
+      "training-requirement-required": "Only with increased coder training effort",
+      "training-requirement-not-required": "Only without increased coder training effort",
+      "has-only-manual-coding": "Manually coded variables",
+      "shown-only": "The tick in the header only affects the entries shown",
+      "toggle-shown": "Select or deselect all entries shown",
+      "toggle-all": "Select or deselect all entries, hidden ones included",
+      "hidden-selected": ", {{count}} of them hidden",
+      "deselect-hidden": "deselect hidden ones",
+      "has-closed-vars": "Closed-coded variables",
+      "has-derived-vars": "Derived variables",
+      "has-closed-vars-tooltip": "Include variables with automatic or residual coding.",
+      "code-label-to-upper-tooltip": "Turn all code labels in the document into capitals.",
+      "selected-units": "{{count}} units selected",
+      "has-only-manual-coding-tooltip": "Export only variables with instructions for manual coding.",
+      "hide-item-var-relation": "Hide item–variable relation",
+      "export-format": "Export format",
+      "error-save-changes": "Changes in the workspace must be saved first.",
+      "has-only-vars-with-codes": "Only variables with codes",
+      "has-general-instructions": "General instructions for each variable",
+      "show-score": "Show score",
+      "codebook-export-error": "The codebook could not be loaded or exported. Please try again.",
+      "code-label-to-upper": "Code labels in capitals",
+      "codebook-content": "Variable selection",
+      "has-only-vars-with-codes-tooltip": "Only variables with at least one code go into the codebook.",
+      "hide-item-var-relation-tooltip": "Hide the assignment between items and variables in the document.",
+      "show-score-tooltip": "Show the scores for each code in the table.",
+      "has-derived-vars-tooltip": "Include variables computed from other variables (source type not 'BASE') in the export.",
+      "codebook-formatting": "Formatting",
+      "has-general-instructions-tooltip": "Show the text of the general coding instructions for each variable."
+    },
+    "workspace": {
+      "unit-name": "Name",
+      "unit-key": "Key",
+      "select-missings-profile": "Select profile...",
+      "export-coding-book": "Export codebook",
+      "group": "Group",
+      "coding-missing-profiles": "Missings profile",
+      "select-unit": "Please select units.",
+      "unit-selected": "One unit selected",
+      "units-selected": "units selected"
+    },
+    "export": "Export",
+    "search-filter": {
+      "filter-units": "Search units",
+      "enter-filter": "Search term",
+      "delete-filter": "Clear search term"
+    },
+    "dialogs": {
+      "cancel": "Cancel"
+    }
+  }
+}

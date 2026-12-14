@@ -2,7 +2,7 @@
 /* eslint-disable no-template-curly-in-string */
 import { CodingFactory } from '@iqb/responses/coding-factory';
 import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { getConflictingDerivedCodings, resolveDerivedCodingConflicts } from './derived-coding-conflict-resolution';
 
 describe('Derived coding conflict resolution', () => {

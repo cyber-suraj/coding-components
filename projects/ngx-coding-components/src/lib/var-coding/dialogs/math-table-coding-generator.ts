@@ -2,7 +2,7 @@ import {
   CodeType,
   CodingRule
 } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { normalizeVariableInfoFormat, normalizeVariableInfoType } from '@iqb/responses';
 
 export type MathTableGenerationMode = 'result-auto' | 'manual';
@@ -17,9 +17,9 @@ export const MATH_TABLE_MANUAL_CODE_INSTRUCTIONS: Partial<Record<CodeType, strin
   TO_CHECK: '<p>Antwort muss manuell gepr&uuml;ft werden.</p>'
 };
 
-export const isMathTableVariableInfo = (varInfo: VariableInfo | null | undefined): boolean => (
+export const isMathTableVariableInfo = (varInfo: VariableInfoInput | null | undefined): boolean => (
   !!varInfo && normalizeVariableInfoType(varInfo.type) === 'JSON' &&
-  normalizeVariableInfoFormat(varInfo.format) === 'MATH_TABLE'
+  normalizeVariableInfoFormat(varInfo.format || '') === 'MATH_TABLE'
 );
 
 export const normaliseMathTableExpectedResult = (value: string): string => (

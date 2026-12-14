@@ -3,7 +3,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { CodingFactory } from '@iqb/responses/coding-factory';
 import { CodingRule, VariableCodingData } from '@iqbspecs/coding-scheme';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NgxCodingComponentsTranslateLoader } from '@iqb/ngx-coding-components/translations';
 import { SchemerService } from '../../services/schemer.service';

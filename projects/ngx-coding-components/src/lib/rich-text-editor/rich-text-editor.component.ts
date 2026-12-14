@@ -3,7 +3,8 @@ import {
   Component, EventEmitter, Input, Output,
   AfterViewInit, OnChanges, OnDestroy, SimpleChanges
 } from '@angular/core';
-import { Editor } from '@tiptap/core';
+import { createNodeFromContent, Editor } from '@tiptap/core';
+import { DOMParser as ProseMirrorDOMParser, DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { Underline } from '@tiptap/extension-underline';
 import { Superscript } from '@tiptap/extension-superscript';
 import { Subscript } from '@tiptap/extension-subscript';
@@ -32,6 +33,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatIconButton, MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { PreserveWhitespace } from './extensions/preserve-whitespace';
+import { InstructionLink } from './extensions/instruction-link';
 import { AnchorId } from './extensions/anchorId';
 import { Indent } from './extensions/indent';
 import { HangingIndent } from './extensions/hanging-indent';
@@ -47,6 +49,7 @@ import { FormulaEditDialogComponent } from './formula-edit-dialog.component';
 import IqbMathFormula from './extensions/iqb-math-formula';
 import { normalizeFormulaLatex } from './formula-latex.utils';
 import { renderManualInstructionMath } from './manual-instruction-math';
+import { sanitizeManualInstruction } from './manual-instruction-sanitizer';
 
 @Component({
   selector: 'aspect-rich-text-editor',
@@ -86,7 +89,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnChanges, OnDest
     Highlight.configure({
       multicolor: true
     }),
-    AnchorId,
+    AnchorId, InstructionLink,
     TextAlign.configure({
       types: ['paragraph', 'heading']
     }),
@@ -112,6 +115,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnChanges, OnDest
 
   editor: Editor = new Editor({
     parseOptions: { preserveWhitespace: 'full' },
+    editorProps: { transformPastedHTML: html => renderManualInstructionMath(html, 'clipboard') },
     extensions: this.defaultExtensions
   });
 
@@ -125,12 +129,23 @@ export class RichTextEditorComponent implements AfterViewInit, OnChanges, OnDest
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['content']) {
-      if (this.content !== this.editorContent) this.dialogContext.invalidate();
+    // Feeding an emitted edit back through setContent would reset the selection.
+    if (changes['content'] && this.content !== this.editorContent) {
+      this.dialogContext.invalidate();
       if (typeof this.content === 'string') {
         this.editorContent = renderManualInstructionMath(this.content);
       } else {
-        this.editorContent = this.content;
+        const { schema } = this.editor;
+        const node = createNodeFromContent(this.content, schema, { slice: false });
+        const fragment = node instanceof Fragment || node.type !== schema.topNodeType ?
+          Fragment.from(node) : node.content;
+        // Serialize in an inert document so image loading waits until after sanitization.
+        const doc = document.implementation.createHTMLDocument();
+        const container = doc.createElement('div');
+        DOMSerializer.fromSchema(schema).serializeFragment(fragment, { document: doc }, container);
+        container.innerHTML = sanitizeManualInstruction(container.innerHTML);
+        this.editorContent = ProseMirrorDOMParser.fromSchema(schema)
+          .parse(container, { preserveWhitespace: 'full' }).toJSON();
       }
     }
   }

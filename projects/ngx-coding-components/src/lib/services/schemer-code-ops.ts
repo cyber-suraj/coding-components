@@ -5,7 +5,7 @@ import {
   VariableCodingData,
   RuleSet
 } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { normalizeVariableInfoType } from '@iqb/responses';
 
 export type UserRoleType = 'RO' | 'RW_MINIMAL' | 'RW_MAXIMAL';
@@ -68,7 +68,7 @@ export const canPasteSingleCodeInto = (
 export const getPasteSingleCodeWarningKeys = (
   copiedCode: CodeData | null,
   targetCoding?: VariableCodingData | null,
-  targetVarInfo?: VariableInfo
+  targetVarInfo?: VariableInfoInput
 ): string[] => {
   if (!copiedCode) return [];
 

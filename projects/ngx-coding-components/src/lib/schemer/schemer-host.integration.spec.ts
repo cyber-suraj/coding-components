@@ -6,7 +6,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { TranslateModule } from '@ngx-translate/core';
 import { CodingFactory } from '@iqb/responses/coding-factory';
 import { CodingScheme } from '@iqbspecs/coding-scheme';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { VarCodingComponent } from '../var-coding/var-coding.component';
 import { CodesTitleComponent } from '../var-coding/codes-title.component';
 import { CodeRulesComponent } from '../var-coding/code-rules/code-rules.component';

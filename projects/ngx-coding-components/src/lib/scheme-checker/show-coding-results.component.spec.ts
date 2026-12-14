@@ -1,4 +1,8 @@
+import { TestBed } from '@angular/core/testing';
+import { MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatSlideToggleChange } from '@angular/material/slide-toggle';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { NGX_CODING_COMPONENTS_DE_TRANSLATIONS } from '@iqb/ngx-coding-components/translations';
 import { Response } from '@iqbspecs/response/response.interface';
 import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
 import {
@@ -216,5 +220,49 @@ describe('ShowCodingResultsComponent', () => {
     expect(rows[0].transformed).toContain('boom');
 
     expect(transformSpy).toHaveBeenCalled();
+  });
+
+  // #302: the host tells what it coded with; only it knows
+  describe('the autocoder and scheme format', () => {
+    const render = async (data: Partial<ShowCodingResultsData>): Promise<HTMLElement> => {
+      await TestBed.configureTestingModule({
+        imports: [ShowCodingResultsComponent, TranslateModule.forRoot()],
+        providers: [{ provide: MAT_DIALOG_DATA, useValue: { ...baseData, ...data } }]
+      }).compileComponents();
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('de', NGX_CODING_COMPONENTS_DE_TRANSLATIONS);
+      translate.use('de');
+      const fixture = TestBed.createComponent(ShowCodingResultsComponent);
+      await fixture.whenStable();
+      return fixture.nativeElement as HTMLElement;
+    };
+    const lineOf = (dialog: HTMLElement): string | undefined => dialog.querySelector('.coding-versions')
+      ?.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('should name both above the results', async () => {
+      const dialog = await render({ autocoder: '@iqb/responses 5.5.0', schemeFormat: '3.5' });
+
+      // as it is copied and read out: the separator is text, not decoration
+      expect(lineOf(dialog)).toBe('Autocoder: @iqb/responses 5.5.0 · Schemaformat: 3.5');
+      // hidden from screen readers, the dot took its spaces along: "5.5.0Schemaformat"
+      expect(dialog.querySelector('.coding-versions [aria-hidden]')).toBeNull();
+    });
+
+    ([
+      [{ schemeFormat: '3.6' }, 'Schemaformat: 3.6'],
+      [{ autocoder: '@iqb/responses 5.6.0' }, 'Autocoder: @iqb/responses 5.6.0']
+    ] as [Partial<ShowCodingResultsData>, string][]).forEach(([data, line]) => {
+      it(`should name only what the host passes: ${line}`, async () => {
+        const dialog = await render(data);
+
+        expect(lineOf(dialog)).toBe(line);
+      });
+    });
+
+    it('should leave the line out when the host passes neither', async () => {
+      const dialog = await render({});
+
+      expect(dialog.querySelector('.coding-versions')).toBeNull();
+    });
   });
 });

@@ -1,11 +1,10 @@
-# Verona Schemer 3.2.0 contract fixtures
+# Verona Schemer 4.0.0 contract fixtures
 
 These are local, unchanged schema snapshots for browser message validation:
 
-- `schemer-3.2.0.json` is the complete AsyncAPI YAML document converted to JSON from
-  [Schemer tag 3.2.0](https://github.com/verona-interfaces/schemer/blob/86cb276b7eebc42331390cc43c18369ef8695a19/schemerapi.yaml).
-- `variable-info-1.3.json` is the referenced JSON Schema from
-  [Variable Info tag 1.3](https://github.com/verona-interfaces/variable-info/blob/3a9519162642afc9dee0de2d10ee39e24e12200c/variable-info.schema.json).
+- `schemer-4.0.0.json` contains the complete [IQB Schemer API 4.0.0](https://github.com/iqb-specifications/plugin-schemer/blob/7e0b6579c3df9e1cf37dafe2b73983e66d04f99e/schemerapi.yaml) converted to JSON.
+- `plugin-metadata-3.1.json` contains the [plugin metadata schema](https://github.com/iqb-specifications/plugin-metadata/blob/533c1d9cd4045feaadd9c4acf370cb956ac95775/plugin-metadata.schema.json).
+- `variable-info-1.3.json` checks legacy payloads against [Variable Info 1.3](https://github.com/verona-interfaces/variable-info/blob/3a9519162642afc9dee0de2d10ee39e24e12200c/variable-info.schema.json).
 - `variable-info-2.1.json` is the unchanged IQB JSON Schema from
   [Variable Info 2.1](https://github.com/iqb-specifications/variable-info/blob/2072eb58c56dfa3869e00e2990e53cd354cc386b/variable-info.schema.json).
 
@@ -27,7 +26,7 @@ updates and read-only roles. They also check the API's optional start fields and
 the rule that missing or empty session IDs must not be processed. Packed-HTML
 runs additionally check the metadata actually delivered to the host.
 
-The VariableInfo compatibility cases separately validate minimal 2.1 variables
-and the existing API 3.2 envelope. They exercise both spellings through the real
-generator, runtime coding and host save. This additive support does not advertise
-API 4.0 or migrate the public TypeScript interfaces; those belong to issue #259.
+Packed tests load the HTML through `srcdoc`, validate its decoded metadata and
+exercise an opaque sandbox origin. The 2.1 cases check the complete start
+message. Legacy compatibility cases validate the equivalent 2.1 message and
+deliver the original data to the plugin.

@@ -2,7 +2,7 @@
 /* eslint-disable no-template-curly-in-string */
 import { CodingFactory } from '@iqb/responses/coding-factory';
 import { CodingSchemeFactory } from '@iqb/responses';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import { VariableInfo } from 'variable-info-v1/variable-info.interface';
 import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
 import { getOrphanCodingResolutionPlan, resolveOrphanCodings } from './orphan-coding-resolution';
 

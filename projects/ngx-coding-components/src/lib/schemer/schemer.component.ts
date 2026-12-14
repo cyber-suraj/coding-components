@@ -28,7 +28,9 @@ import {
   CodingSchemeVersionMinor
 } from '@iqbspecs/coding-scheme';
 import { VariableCodingData } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+// eslint-disable-next-line import/extensions -- NodeNext needs the extension in emitted declarations.
+import type { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface.js';
+import type { LegacyVariableInfo, VariableInfoInput, VariableInfoV2 } from '@iqb/responses/variable-info';
 import { CodingSchemeDialogComponent } from '../dialogs/coding-scheme-dialog.component';
 import { SchemerService, UserRoleType } from '../services/schemer.service';
 import { DialogContext } from '../services/dialog-context';
@@ -58,7 +60,7 @@ import {
   EditSourceParametersDialogData
 } from '../var-coding/dialogs/edit-source-parameters-dialog.component';
 import { SchemerFacadeService } from '../services/schemer-facade.service';
-import { parseVarListInput } from '../services/schemer-varlist-utils';
+import { activateBaseVariableInfos, parseVarListInput } from '../services/schemer-varlist-utils';
 import { SchemerInfoDialogComponent } from '../dialogs/schemer-info-dialog.component';
 import {
   CodingSchemeValidationProblem,
@@ -66,6 +68,13 @@ import {
 } from '../services/coding-scheme-validation';
 import { validateVariableCodingChange } from '../services/schemer-identifier-validation';
 import { getRemovableOrphanBaseCodings } from '../services/base-coding-cleanup';
+
+// Activation may add a new variable, so readback preserves the host generation
+// without promising per-entry literal types or application-specific fields.
+type SchemerVariable<T extends VariableInfoInput> = T | (
+  [T] extends [LegacyVariableInfo] ? LegacyVariableInfo :
+    [T] extends [VariableInfoV2] ? VariableInfoV2 : VariableInfoInput
+);
 
 @Component({
   selector: 'iqb-schemer',
@@ -88,7 +97,7 @@ import { getRemovableOrphanBaseCodings } from '../services/base-coding-cleanup';
     MatDivider
   ]
 })
-export class SchemerComponent implements OnDestroy {
+export class SchemerComponent<TVariable extends VariableInfoInput = VariableInfo> implements OnDestroy {
   private readonly dialogContext = new DialogContext(() => [
     this.schemerService.codingScheme, this.schemerService.userRole, this.selectedCoding$.value
   ]);
@@ -134,8 +143,7 @@ export class SchemerComponent implements OnDestroy {
   }
 
   @Input()
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  set varList(value: any) {
+  set varList(value: readonly TVariable[] | string | null | undefined) {
     this.dialogContext.invalidate();
     this.schemerFacade.resetIdentifierConflictResolutionState();
     this.schemerService.setVarList([]);
@@ -145,8 +153,8 @@ export class SchemerComponent implements OnDestroy {
     }
   }
 
-  get varList(): VariableInfo[] {
-    return this.schemerService.varList;
+  get varList(): SchemerVariable<TVariable>[] {
+    return this.schemerService.varList as SchemerVariable<TVariable>[];
   }
 
   basicVariables: VariableCodingData[] = [];
@@ -689,61 +697,19 @@ export class SchemerComponent implements OnDestroy {
       );
       this.dialogContext.afterClosed(dialogRef).subscribe((variables: string[]) => {
         this.changeDetector.markForCheck();
-        let changed = false;
-        if (variables && variables.length > 0) {
-          variables.forEach(v => {
-            if (this.schemerService && this.schemerService.codingScheme) {
-              const targetCoding =
-                this.schemerService.codingScheme.variableCodings.find(
-                  c => (c.alias || c.id) === v
-                );
-              if (targetCoding) {
-                targetCoding.sourceType = 'BASE';
-                this.schemerService.codingScheme.variableCodings =
-                  this.schemerService.codingScheme.variableCodings.filter(
-                    c => c.id !== targetCoding.id
-                  );
-                this.schemerService.codingScheme.variableCodings.push(
-                  targetCoding
-                );
-                const existingVariableInfo = this.schemerService.varList.find(
-                  vi => vi.id === targetCoding.id
-                );
-                const referenceType = existingVariableInfo?.type || this.schemerService.varList[0]?.type;
-                // Preserve the entry's spelling; the public VariableInfo type still describes 1.x.
-                const stringType = (
-                  referenceType && referenceType === referenceType.toUpperCase() ? 'STRING' : 'string'
-                ) as VariableInfo['type'];
-                if (existingVariableInfo && normalizeVariableInfoType(existingVariableInfo.type) === 'NO_VALUE') {
-                  existingVariableInfo.alias =
-                    targetCoding.alias || targetCoding.id;
-                  existingVariableInfo.type = stringType;
-                  existingVariableInfo.format = '';
-                  existingVariableInfo.multiple = true;
-                  existingVariableInfo.nullable = true;
-                  existingVariableInfo.values = [];
-                  existingVariableInfo.valuePositionLabels = [];
-                } else if (!existingVariableInfo) {
-                  this.schemerService.varList.push({
-                    id: targetCoding.id,
-                    alias: targetCoding.alias || targetCoding.id,
-                    type: stringType,
-                    format: '',
-                    multiple: true,
-                    nullable: true,
-                    values: [],
-                    valuePositionLabels: []
-                  });
-                }
-                changed = true;
-              }
-            }
-          });
-          if (changed) {
-            this.updateVariableLists();
-            this.codingSchemeChanged.emit(this.schemerService.codingScheme);
-          }
-        }
+        const scheme = this.schemerService.codingScheme;
+        if (!scheme || !variables?.length) return;
+        const targets = [...new Set(variables)].map(name => scheme.variableCodings.find(
+          coding => coding.sourceType === 'BASE_NO_VALUE' && (coding.alias || coding.id) === name
+        )).filter((coding): coding is VariableCodingData => !!coding);
+        if (!targets.length) return;
+
+        const varList = activateBaseVariableInfos(this.schemerService.varList, targets);
+        targets.forEach(coding => { coding.sourceType = 'BASE'; });
+        scheme.variableCodings = [...scheme.variableCodings.filter(coding => !targets.includes(coding)), ...targets];
+        this.schemerService.setVarList(varList);
+        this.updateVariableLists();
+        this.codingSchemeChanged.emit(scheme);
       });
     }
   }

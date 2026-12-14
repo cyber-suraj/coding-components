@@ -20,6 +20,12 @@ Direct callers of editor commands must use Tiptap 3's options object, for exampl
 `setContent(html, { emitUpdate: false })`. The whitespace extension accepts parser
 overrides through `parseOptions` on that same object.
 
+## Changes in 5.0.1
+
+- The Codebook export lets users select all units or only the units shown by the current filter.
+- Coding rules retain AND/OR changes after saving. Changing a derivation method clears options unsupported by the new method.
+- The library requires `@iqb/responses` 5.5.0 or later within major version 5. KaTeX 0.18.2 addresses [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
+
 ## Key Components
 
 - **`<iqb-schemer>`**: The main coding scheme editor.
@@ -32,7 +38,10 @@ When opening `ShowCodingResultsComponent` through Angular Material, use the
 exported `ShowCodingResultsData` interface. In addition to the coded
 `responses` and `varsWithCodes`, pass the complete `variableCodings` used for
 coding. The component needs them to resolve aliases and display fragmented or
-sorted response values.
+sorted response values. Optionally pass `autocoder`, the autocoder you coded with
+as it is to be shown (e.g. `@iqb/responses 5.5.0`), and `schemeFormat`, the format
+version of the coded scheme (e.g. `3.5`); the dialog names each one it gets in a
+line above the results.
 
 ## Features
 

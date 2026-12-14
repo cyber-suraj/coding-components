@@ -4,7 +4,8 @@ import {
   MatDialogTitle,
   MatDialogContent,
   MatDialogActions,
-  MatDialogClose
+  MatDialogClose,
+  MatDialogRef
 } from '@angular/material/dialog';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
@@ -34,6 +35,7 @@ import {
 } from '@iqbspecs/coding-scheme/coding-scheme.interface';
 import { Response } from '@iqbspecs/response/response.interface';
 import { CodingFactory, CodingSchemeFactory } from '@iqb/responses';
+import { sourceIds } from '../../services/derived-variable-sources';
 import { SchemerService } from '../../services/schemer.service';
 import { sourceProcessingLabelKey } from '../../services/source-processing-label';
 import {
@@ -302,11 +304,13 @@ export class EditSourceParametersDialog {
   newVariableMode = false;
   solverTestValues: Record<string, string> = {};
   solverTestResult: SolverTestResult | null = null;
+  private hasChangedSourceType = false;
 
   constructor(
     @Inject(MAT_DIALOG_DATA) public data: EditSourceParametersDialogData,
     public schemerService: SchemerService,
-    private translateService: TranslateService
+    private translateService: TranslateService,
+    private dialogRef: MatDialogRef<EditSourceParametersDialog, EditSourceParametersDialogData | false>
   ) {
     this.newVariableMode = !this.data.selfId;
 
@@ -392,6 +396,7 @@ export class EditSourceParametersDialog {
         'TAKE_NOT_REACHED_AS_VALUE_CHANGED',
         'TAKE_EMPTY_AS_VALID'
       ],
+      MANUAL: ['TAKE_DISPLAYED_AS_VALUE_CHANGED', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED'],
       UNIQUE_VALUES: [
         'REMOVE_ALL_SPACES',
         'REMOVE_DISPENSABLE_SPACES',
@@ -406,6 +411,22 @@ export class EditSourceParametersDialog {
     this.possibleDeriveProcessing =
       processingOptions[this.data.sourceType] || [];
     this.clearSolverTestResult();
+  }
+
+  changeSourceType(sourceType: SourceType): void {
+    this.data.sourceType = sourceType;
+    this.hasChangedSourceType = true;
+    this.updatePossibleDeriveProcessing();
+  }
+
+  save(): void {
+    if (this.hasChangedSourceType) {
+      const { sourceParameters } = this.data;
+      sourceParameters.processing = sourceParameters.processing?.filter(
+        option => this.possibleDeriveProcessing.includes(option)
+      );
+    }
+    this.dialogRef.close(this.data);
   }
 
   processingLabelKey(processingId: SourceProcessingType): string {
@@ -708,7 +729,7 @@ export class EditSourceParametersDialog {
     });
 
     const visited = new Set<string>();
-    const sourcesToCheck = [...(variableCoding.deriveSources || [])];
+    const sourcesToCheck = [...sourceIds(variableCoding.deriveSources)];
 
     while (sourcesToCheck.length > 0) {
       const sourceReference = sourcesToCheck.pop();
@@ -725,7 +746,7 @@ export class EditSourceParametersDialog {
           }
 
           visited.add(sourceCoding.id);
-          sourcesToCheck.push(...(sourceCoding.deriveSources || []));
+          sourcesToCheck.push(...sourceIds(sourceCoding.deriveSources));
         }
       }
     }

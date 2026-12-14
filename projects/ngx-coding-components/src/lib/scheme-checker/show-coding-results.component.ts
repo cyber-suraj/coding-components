@@ -42,6 +42,13 @@ export interface ShowCodingResultsData {
   responses: Response[];
   varsWithCodes: string[];
   variableCodings: VariableCodingData[];
+  /**
+   * The autocoder the host coded the responses with, name and version as they are to be shown,
+   * e.g. `@iqb/responses 5.5.0`. Only the host knows it: it codes with its own copy (#302).
+   */
+  autocoder?: string;
+  /** The format version of the coding scheme that was coded, e.g. `3.5` (#302). */
+  schemeFormat?: string;
 }
 
 @Component({
@@ -80,6 +87,16 @@ export interface ShowCodingResultsData {
       @if (!transformedValuesAvailable) {
       <span class="transformed-values-hint">
         {{ 'coding.transformed-values-unavailable' | translate }}
+      </span>
+      } @if (data.autocoder || data.schemeFormat) {
+      <span class="coding-versions">
+        @if (data.autocoder) {
+        <span class="coding-version">{{ 'coding.autocoder' | translate: { autocoder: data.autocoder } }}</span>
+        } @if (data.autocoder && data.schemeFormat) {
+        <span> · </span>
+        } @if (data.schemeFormat) {
+        <span class="coding-version">{{ 'coding.scheme-format' | translate: { format: data.schemeFormat } }}</span>
+        }
       </span>
       }
     </div>
@@ -135,6 +152,7 @@ export interface ShowCodingResultsData {
     '.filter{width:100%;margin-top:10px}',
     '.toggle{margin-left:15px}',
     '.transformed-values-hint{display:block;margin-left:15px;font-size:12px}',
+    '.coding-versions{display:block;margin-left:15px;font-size:12px}',
     '.title{display:inline!important}'
   ],
   standalone: true,

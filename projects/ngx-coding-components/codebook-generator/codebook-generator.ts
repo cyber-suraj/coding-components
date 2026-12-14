@@ -1,4 +1,5 @@
 import { ToTextFactory } from '@iqb/responses';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { CodingScheme, CodeData, VariableCodingData } from '@iqbspecs/coding-scheme';
 import type {
   BookVariable, CodeBookContentSetting, CodebookUnitDto, CodeInfo, Missing, UnitPropertiesForCodebook
@@ -7,7 +8,7 @@ import { CodebookGenerationError } from './codebook-generation-error';
 import { escapeCodebookHtml, hasCodebookManualInstruction } from './manual-instruction';
 
 export class CodebookGenerator {
-  static getCodebookData(units: UnitPropertiesForCodebook[], options: CodeBookContentSetting, missings: Missing[]): CodebookUnitDto[] {
+  static getCodebookData(units: UnitPropertiesForCodebook<VariableInfoInput>[], options: CodeBookContentSetting, missings: Missing[]): CodebookUnitDto[] {
     return [...units].sort((a, b) => (a.key < b.key ? -1 : Number(a.key > b.key))).map(unit => {
       let variables: VariableCodingData[] = [];
       if (unit.scheme) {
@@ -32,7 +33,7 @@ export class CodebookGenerator {
     });
   }
 
-  static async generateCodebook(units: UnitPropertiesForCodebook[], options: CodeBookContentSetting, missings: Missing[]): Promise<Blob> {
+  static async generateCodebook(units: UnitPropertiesForCodebook<VariableInfoInput>[], options: CodeBookContentSetting, missings: Missing[]): Promise<Blob> {
     const data = this.getCodebookData(units, options, missings);
     if (options.exportFormat === 'docx') {
       const { CodebookDocxGenerator } = await import('./codebook-docx-generator');

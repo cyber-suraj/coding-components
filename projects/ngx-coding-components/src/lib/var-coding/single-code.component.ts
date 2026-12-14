@@ -16,7 +16,7 @@ import {
   CodeType,
   VariableCodingData
 } from '@iqbspecs/coding-scheme/coding-scheme.interface';
-import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
+import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { SchemerService } from '../services/schemer.service';
 import { ensureResidualAutoManualInstruction } from '../services/schemer-code-ops';
 import { CodeRulesComponent } from './code-rules/code-rules.component';
@@ -114,7 +114,7 @@ export class SingleCodeComponent {
   @Output() codeDataChanged = new EventEmitter<CodeData>();
   @Input() code: CodeData | undefined;
   @Input() allCodes: CodeData[] | undefined;
-  @Input() varInfo: VariableInfo | undefined;
+  @Input() varInfo: VariableInfoInput | undefined;
   @Input() fragmentMode: boolean | undefined;
   @Input() codeIndex: number | undefined;
   @Input() codeModel: CodeModelType | undefined;
