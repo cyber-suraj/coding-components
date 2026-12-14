@@ -441,6 +441,38 @@ describe('SchemerService', () => {
       expect(values.length).toBeGreaterThanOrEqual(2);
     });
 
+    (['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'] as const).forEach(option => {
+      it(`suggests the intended incomplete code with x for ${option}`, () => {
+        const derived: VariableCodingData = {
+          id: '02',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['02a', '02b'],
+          sourceParameters: { processing: [option] },
+          codes: [{ id: 0, type: 'RESIDUAL', manualInstruction: 'Check both answers together' }]
+        };
+        const variableCodings: VariableCodingData[] = [
+          { id: '02a', sourceType: 'BASE', codes: [{ id: 0, type: 'INTENDED_INCOMPLETE' }] },
+          { id: '02b', sourceType: 'BASE', codes: [{ id: 11, type: 'INTENDED_INCOMPLETE' }] },
+          derived
+        ];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        const suggestions = () => service.getVarInfoByCoding(derived)?.values?.map(v => v.value);
+        expect(suggestions()).toEqual(['0_11', '0_x', 'x_11']);
+        const displayed = option === 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL';
+        const result = CodingSchemeFactory.code([
+          { id: '02a', value: 'CC', status: 'VALUE_CHANGED' },
+          { id: '02b', value: displayed ? null : '', status: displayed ? 'DISPLAYED' : 'VALUE_CHANGED' }
+        ], variableCodings).find(response => response.id === '02');
+        expect(result?.value).toBe('0_x');
+        expect(result?.status).toBe('CODING_INCOMPLETE');
+
+        derived.sourceParameters = { processing: [option, 'SORT', 'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL'] };
+        expect(suggestions()).toEqual(['0_11', '0_x', '11_x']);
+        derived.sourceParameters = { processing: [] };
+        expect(suggestions()).toEqual(['0_11']);
+      });
+    });
+
     (['INTENDED_INCOMPLETE', 'RESIDUAL_AUTO'] as const).forEach(type => {
       it(`should match the derivation for code 11 from ${type} beside an unreached source`, () => {
         const first: VariableCodingData = { id: 'a', sourceType: 'BASE', codes: [{ id: 11, type }] };

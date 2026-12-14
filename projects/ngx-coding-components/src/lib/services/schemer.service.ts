@@ -68,6 +68,8 @@ function getConcatCodeValues(
   if (totalCodes >= 10) return [];
 
   const partialCredit = processing.some(option => partialCreditOptions.includes(option));
+  const allowIntendedCode = processing.includes('TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL') ||
+    processing.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL');
   const placeholder: ConcatContribution = { value: 'x', regularlyCoded: false };
   let combinations: ConcatContribution[][] = [[]];
   sources.forEach(source => {
@@ -83,7 +85,8 @@ function getConcatCodeValues(
   const sort = processing.includes('SORT');
   const values = new Set<string>();
   combinations.forEach(parts => {
-    if (parts.includes(placeholder) && !parts.some(part => part.regularlyCoded)) return;
+    if (parts.includes(placeholder) &&
+      !parts.some(part => part !== placeholder && (part.regularlyCoded || allowIntendedCode))) return;
     const tokens = parts.map(part => part.value);
     if (sort) tokens.sort();
     values.add(tokens.join(DeriveConcatDelimiter));
