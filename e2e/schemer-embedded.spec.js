@@ -1908,6 +1908,47 @@ test('embedded Schemer offers and saves partial concatenations for intended inco
   await expect(dialog.getByRole('option')).toHaveText(["'x_0'"]);
 });
 
+test('embedded Schemer updates partial concatenations after a base status change', async ({ page }) => {
+  const variables = ['02a', '02b'].map(makeVariable);
+  const bases = variables.map(({ id }, index) => ({
+    ...CodingFactory.createCodingVariable(id),
+    codes: [{ id: index === 0 ? 0 : 11, type: 'INTENDED_INCOMPLETE' }]
+  }));
+  const derived = {
+    ...CodingFactory.createCodingVariable('02'),
+    sourceType: 'CONCAT_CODE',
+    deriveSources: variables.map(v => v.id),
+    sourceParameters: { processing: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL'] },
+    codes: [{ id: 0, type: 'RESIDUAL', manualInstruction: 'Check both answers together' }]
+  };
+  const frame = await loadEmbeddedSchemer(page, {
+    ...makeStart(variables),
+    codingSchemeType: 'iqb@3.6',
+    codingScheme: JSON.stringify({ version: '3.6', variableCodings: [...bases, derived] })
+  });
+  const selectVariable = id => frame.locator('.var-list-entry').getByText(id, { exact: true }).click();
+  const dialog = frame.getByRole('dialog');
+  for (const asChanged of [true, false]) {
+    await selectVariable('02b');
+    await frame.getByRole('button', { name: /Basis-\/Ableitungsparameter/ }).click();
+    await dialog.getByRole('checkbox', { name: 'Angezeigt = Wert geändert' }).setChecked(asChanged);
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await selectVariable('02');
+    await frame.getByRole('button', { description: 'Variableninformation / Kodierung generieren' }).click();
+    await expect(dialog.getByRole('option')).toHaveText(asChanged
+      ? ["'0_11'", "'x_11'"] : ["'0_11'", "'0_x'", "'x_11'"]);
+    const saved = await page.evaluate(() => JSON.parse(window.received
+      .filter(message => message.type === 'vosSchemeChangedNotification').at(-1).codingScheme));
+    const outputs = CodingSchemeFactory.code([
+      { id: '02a', status: 'VALUE_CHANGED', value: 'CC' }, { id: '02b', status: 'DISPLAYED', value: null }
+    ], saved.variableCodings);
+    expect(outputs.find(r => r.id === '02')?.value).toBe(asChanged ? '0_11' : '0_x');
+    await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 test('embedded Schemer keeps manual processing options after a temporary method change', async ({ page }) => {
   const variables = [makeVariable('response_1'), makeVariable('response_2')];
   const processing = ['TAKE_DISPLAYED_AS_VALUE_CHANGED', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED'];

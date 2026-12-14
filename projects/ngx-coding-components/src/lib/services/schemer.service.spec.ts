@@ -492,6 +492,72 @@ describe('SchemerService', () => {
       });
     });
 
+    describe('CONCAT_CODE after base response processing', () => {
+      const displayed = 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL';
+      const empty = 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL';
+      const unreached = 'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL';
+
+      function setup(
+        baseProcessing: SourceProcessingType[],
+        processing: SourceProcessingType[],
+        firstType: 'INTENDED_INCOMPLETE' | 'RESIDUAL_AUTO' = 'INTENDED_INCOMPLETE'
+      ) {
+        const derived: VariableCodingData = {
+          id: '02',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['02a', '02b'],
+          sourceParameters: { processing },
+          codes: [{ id: 1, type: 'RESIDUAL_AUTO' }]
+        };
+        const variableCodings: VariableCodingData[] = [
+          { id: '02a', sourceType: 'BASE', codes: [{ id: 0, type: firstType }] },
+          {
+            id: '02b',
+            sourceType: 'BASE',
+            codes: [{ id: 11, type: 'INTENDED_INCOMPLETE' }],
+            sourceParameters: { processing: baseProcessing }
+          },
+          derived
+        ];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        function evaluate(status: 'DISPLAYED' | 'NOT_REACHED' | 'VALUE_CHANGED', value: string | null) {
+          return CodingSchemeFactory.code([
+            { id: '02a', value: 'CC', status: 'VALUE_CHANGED' }, { id: '02b', value, status }
+          ], variableCodings).find(response => response.id === '02');
+        }
+        return { evaluate, values: service.getVarInfoByCoding(derived)?.values?.map(v => v.value) };
+      }
+
+      it('keeps x only at positions where a displayed response stays displayed', () => {
+        const { evaluate, values } = setup(['TAKE_DISPLAYED_AS_VALUE_CHANGED'], [displayed]);
+        expect(evaluate('DISPLAYED', null)?.value).toBe('0_11');
+        expect(values).toEqual(['0_11', 'x_11']);
+        expect(setup(['TAKE_DISPLAYED_AS_VALUE_CHANGED'], [displayed, 'SORT']).values)
+          .toEqual(['0_11', '11_x']);
+      });
+
+      it('keeps an independent empty replacement when displayed responses are normalized', () => {
+        const { evaluate, values } = setup(['TAKE_DISPLAYED_AS_VALUE_CHANGED'], [displayed, empty]);
+        expect(evaluate('VALUE_CHANGED', '')?.value).toBe('0_x');
+        expect(values).toEqual(['0_11', '0_x', 'x_11']);
+      });
+
+      it('requires a regular code if this position can only be replaced when unreached', () => {
+        const intended = setup(['TAKE_DISPLAYED_AS_VALUE_CHANGED'], [displayed, unreached]);
+        expect(intended.evaluate('NOT_REACHED', null)?.status).toBe('INVALID');
+        expect(intended.values).toEqual(['0_11', 'x_11']);
+        const regular = setup(['TAKE_DISPLAYED_AS_VALUE_CHANGED'], [displayed, unreached], 'RESIDUAL_AUTO');
+        expect(regular.evaluate('NOT_REACHED', null)?.value).toBe('0_x');
+        expect(regular.values).toEqual(['0_11', '0_x', 'x_11']);
+      });
+
+      it('omits x when an unreached response is treated as changed', () => {
+        const { evaluate, values } = setup(['TAKE_NOT_REACHED_AS_VALUE_CHANGED'], [unreached], 'RESIDUAL_AUTO');
+        expect(evaluate('NOT_REACHED', null)?.value).toBe('0_11');
+        expect(values).toEqual(['0_11']);
+      });
+    });
+
     (['INTENDED_INCOMPLETE', 'RESIDUAL_AUTO'] as const).forEach(type => {
       it(`should match the derivation for code 11 from ${type} beside an unreached source`, () => {
         const first: VariableCodingData = { id: 'a', sourceType: 'BASE', codes: [{ id: 11, type }] };

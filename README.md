@@ -78,6 +78,9 @@ status, and pending coding is deferred.
 For `CONCAT_CODE`, a source with status `INTENDED_INCOMPLETE` and a code
 also enables the selected replacements for displayed and empty invalid
 sources. The generator offers combinations such as `0_x` and `x_11`.
+It checks each source separately. If a base variable treats displayed or
+unreached answers as changed, that status cannot generate `x` at its
+position. Other enabled replacements can still contribute `x`.
 The combined variable's rules determine the final status, including manual
 coding if no automatic rule matches and the fallback is manual.
 

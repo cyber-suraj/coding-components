@@ -17,7 +17,6 @@ import {
   RuleMethodParameterCount
 } from '@iqbspecs/coding-scheme';
 import type { VariableInfoInput } from '@iqb/responses/variable-info';
-import { partialCreditOptions } from './source-processing-label';
 import { sourceIds } from './derived-variable-sources';
 import {
   addCode as addCodeOp,
@@ -43,20 +42,38 @@ interface StoredCopiedCode {
 
 interface ConcatContribution {
   value: string;
-  regularlyCoded: boolean;
+  kind: 'regular' | 'intended' | 'placeholder' | 'unreachedOnly';
 }
 
 function getConcatContributions(codes: CodeData[]): ConcatContribution[] {
   return codes.flatMap<ConcatContribution>(code => {
     if (code.id === null || code.id === 'INVALID') return [];
     // An intentionally incomplete fallback keeps its configured ID, including legacy text IDs.
-    if (code.type === 'INTENDED_INCOMPLETE') return [{ value: String(code.id), regularlyCoded: false }];
+    if (code.type === 'INTENDED_INCOMPLETE') return [{ value: String(code.id), kind: 'intended' }];
     if (code.id === 'INTENDED_INCOMPLETE' && code.type !== 'RESIDUAL_AUTO') {
       // A matching rule with this status ID yields code 0 in Responses.
-      return [{ value: '0', regularlyCoded: false }];
+      return [{ value: '0', kind: 'intended' }];
     }
-    return [{ value: String(code.id), regularlyCoded: true }];
+    return [{ value: String(code.id), kind: 'regular' }];
   });
+}
+
+function getConcatPlaceholder(
+  source: VariableCodingData,
+  processing: SourceProcessingType[]
+): ConcatContribution | undefined {
+  // Responses normalizes base statuses before evaluating the derived variable.
+  const base = source.sourceType === 'BASE' ? source.sourceParameters?.processing : undefined;
+  const displayed = processing.includes('TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL') &&
+    !base?.includes('TAKE_DISPLAYED_AS_VALUE_CHANGED');
+  if (displayed || processing.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL')) {
+    return { value: 'x', kind: 'placeholder' };
+  }
+  if (processing.includes('TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL') &&
+    !base?.includes('TAKE_NOT_REACHED_AS_VALUE_CHANGED')) {
+    return { value: 'x', kind: 'unreachedOnly' };
+  }
+  return undefined;
 }
 
 function getConcatCodeValues(
@@ -66,14 +83,11 @@ function getConcatCodeValues(
   const totalCodes = sources.reduce((count, source) => count + (source?.codes?.length || 0), 0);
   if (totalCodes >= 10) return [];
 
-  const partialCredit = processing.some(option => partialCreditOptions.includes(option));
-  const allowIntendedCode = processing.includes('TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL') ||
-    processing.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL');
-  const placeholder: ConcatContribution = { value: 'x', regularlyCoded: false };
   let combinations: ConcatContribution[][] = [[]];
   sources.forEach(source => {
     const choices = getConcatContributions(source?.codes || []);
-    if (partialCredit && source) choices.push(placeholder);
+    const placeholder = source && getConcatPlaceholder(source, processing);
+    if (placeholder) choices.push(placeholder);
     if (choices.length === 1) {
       combinations.forEach(parts => parts.push(choices[0]));
     } else {
@@ -84,8 +98,9 @@ function getConcatCodeValues(
   const sort = processing.includes('SORT');
   const values = new Set<string>();
   combinations.forEach(parts => {
-    if (parts.includes(placeholder) &&
-      !parts.some(part => part !== placeholder && (part.regularlyCoded || allowIntendedCode))) return;
+    // An intended code can enable displayed and empty replacements, never an unreached-only one.
+    if (!parts.some(part => part.kind === 'regular') &&
+      (!parts.some(part => part.kind === 'intended') || parts.some(part => part.kind === 'unreachedOnly'))) return;
     const tokens = parts.map(part => part.value);
     if (sort) tokens.sort();
     values.add(tokens.join(DeriveConcatDelimiter));
