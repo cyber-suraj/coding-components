@@ -151,7 +151,10 @@ describe('EditSourceParametersDialog', () => {
   it('updatePossibleDeriveProcessing should set options based on sourceType', () => {
     const dialog = createDialog({ sourceType: 'CONCAT_CODE' });
     expect(dialog.possibleDeriveProcessing).toEqual([
-      'SORT', 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'
+      'SORT',
+      'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL',
+      'TAKE_EMPTY_AS_ZERO_IF_PARTIAL',
+      'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL'
     ]);
 
     (dialog.data as unknown as { sourceType: string }).sourceType = 'UNIQUE_VALUES';
@@ -203,8 +206,9 @@ describe('EditSourceParametersDialog', () => {
     it(`should offer opt-in partial credit for ${sourceType} and preserve the original on cancel`, () => {
       const original = { processing: [] as string[] };
       const dialog = createDialog({ sourceType, sourceParameters: original });
-      const option: SourceProcessingType = 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL';
+      const option: SourceProcessingType = 'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL';
       expect(dialog.data.sourceParameters.processing).toEqual([]);
+      expect(dialog.possibleDeriveProcessing).toContain('TAKE_EMPTY_AS_ZERO_IF_PARTIAL');
       expect(dialog.possibleDeriveProcessing).toContain(option);
       expect(dialog.processingLabelKey(option)).toBe(
         `derive-processing.${option}${sourceType === 'CONCAT_CODE' ? '_CONCAT_CODE' : ''}`

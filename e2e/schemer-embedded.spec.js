@@ -789,8 +789,8 @@ test('Verona 4.0 metadata and edited schemes follow the published message contra
   expect(changed.derivedVariables).toEqual([]);
   expect(changed.sharedParameters).toBeUndefined();
   expect(changed.dependenciesToCode).toBeUndefined();
-  expect(changed.codingSchemeType).toBe('iqb@3.5');
-  expect(JSON.parse(changed.codingScheme).version).toBe('3.5');
+  expect(changed.codingSchemeType).toBe('iqb@3.6');
+  expect(JSON.parse(changed.codingScheme).version).toBe('3.6');
 });
 
 test('packed srcdoc exchanges API 4 messages from an opaque origin', async ({ page }) => {
@@ -1707,10 +1707,12 @@ for (const [marker, size] of [['armenian', 'large'], ['georgian', 'x-large'], ['
         };
         await checkCopy(editor);
         await frame.getByRole('button', { name: 'Speichern', exact: true }).click();
+        await expect(frame.getByRole('dialog')).toHaveCount(0);
         await checkCopy(view);
         await edit.click();
         await checkCopy(editor);
         await frame.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+        await expect(frame.getByRole('dialog')).toHaveCount(0);
       }
     }
   );

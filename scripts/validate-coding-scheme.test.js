@@ -45,7 +45,7 @@ test('validates one coding-scheme file and reports schema errors', async t => {
       sourceType: 'CONCAT_CODE',
       deriveSources: ['a', 'b'],
       sourceParameters: {
-        processing: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL']
+        processing: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL', 'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL']
       }
     }]
   }));

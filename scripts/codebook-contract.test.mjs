@@ -190,7 +190,8 @@ test('malformed variable and code collections produce a named export error', () 
   }
 });
 
-test('Studio reference preserves document, styles, numbering, settings and page footer XML', async () => {
+test('Studio reference preserves document, styles, numbering, settings and page footer XML', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 1, 3, 12) });
   const { readFile } = await import('node:fs/promises');
   const units = [{ key: 'A', name: 'Referenz', variables: [{ id: 'V', label: 'Variable', sourceType: 'BASE',
     generalInstruction: '<p>Hinweis</p>', codes: [{ id: '1', label: 'RICHTIG', score: '1',
@@ -200,7 +201,7 @@ test('Studio reference preserves document, styles, numbering, settings and page 
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   for (const file of ['document.xml', 'styles.xml', 'numbering.xml', 'settings.xml', 'footer1.xml']) {
     const expected = await readFile(new URL(`./fixtures/studio-codebook/${file}`, import.meta.url), 'utf8');
-    const actual = (await zip.file(`word/${file}`).async('string')).replace(new Date().toLocaleDateString(), '{{DATE}}');
+    const actual = (await zip.file(`word/${file}`).async('string')).replace('03.02.2026', '{{DATE}}');
     assert.equal(actual, expected, file);
   }
 });

@@ -37,7 +37,7 @@ import { Response } from '@iqbspecs/response/response.interface';
 import { CodingFactory, CodingSchemeFactory } from '@iqb/responses';
 import { sourceIds } from '../../services/derived-variable-sources';
 import { SchemerService } from '../../services/schemer.service';
-import { sourceProcessingLabelKey } from '../../services/source-processing-label';
+import { partialCreditOptions, sourceProcessingLabelKey } from '../../services/source-processing-label';
 import {
   isValidVariableIdentifier
 } from '../../services/variable-identifier-validation';
@@ -403,9 +403,9 @@ export class EditSourceParametersDialog {
         'TO_NUMBER',
         'TO_LOWER_CASE'
       ],
-      CONCAT_CODE: ['SORT', 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'],
-      SUM_CODE: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'],
-      SUM_SCORE: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL']
+      CONCAT_CODE: ['SORT', ...partialCreditOptions],
+      SUM_CODE: partialCreditOptions,
+      SUM_SCORE: partialCreditOptions
     };
 
     this.possibleDeriveProcessing =

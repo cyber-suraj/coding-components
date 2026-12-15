@@ -1,4 +1,5 @@
 import { computed } from '@angular/core';
+import { CodingScheme } from '@iqbspecs/coding-scheme';
 import {
   CodeData,
   CodeType,
@@ -440,6 +441,88 @@ describe('SchemerService', () => {
       expect(values.length).toBeGreaterThanOrEqual(2);
     });
 
+    (['INTENDED_INCOMPLETE', 'RESIDUAL_AUTO'] as const).forEach(type => {
+      it(`should match the derivation for code 11 from ${type} beside an unreached source`, () => {
+        const first: VariableCodingData = { id: 'a', sourceType: 'BASE', codes: [{ id: 11, type }] };
+        const second: VariableCodingData = {
+          id: 'b', sourceType: 'BASE', codes: [{ id: 11, type: 'RESIDUAL_AUTO' }]
+        };
+        const derived: VariableCodingData = {
+          id: 'd',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['a', 'b'],
+          sourceParameters: { processing: ['TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL'] }
+        };
+        const variableCodings = [first, second, derived];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        const suggestions = service.getVarInfoByCoding(derived)?.values?.map(v => v.value);
+        const result = CodingSchemeFactory.code([
+          { id: 'a', value: 'Apfel', status: 'VALUE_CHANGED' },
+          { id: 'b', value: null, status: 'NOT_REACHED' }
+        ], variableCodings).find(response => response.id === 'd');
+
+        if (type === 'INTENDED_INCOMPLETE') {
+          expect(result?.status).toBe('INVALID');
+          expect(suggestions).not.toContain('11_x');
+        } else {
+          expect(result?.value).toBe('11_x');
+          expect(suggestions).toContain('11_x');
+        }
+        expect(suggestions).toContain('11_11');
+        expect(suggestions).toContain('x_11');
+
+        derived.sourceParameters = { processing: ['TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL', 'SORT'] };
+        expect(service.getVarInfoByCoding(derived)?.values?.map(v => v.value)).toContain('11_x');
+      });
+    });
+
+    describe('CONCAT_CODE suggestions with three sources', () => {
+      function evaluate(firstCode: CodeData, sort: boolean) {
+        const processing: SourceProcessingType[] = ['TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL'];
+        if (sort) processing.push('SORT');
+        const derived: VariableCodingData = {
+          id: 'd',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['a', 'b', 'c'],
+          sourceParameters: { processing },
+          codes: [{ id: 4, type: 'RESIDUAL_AUTO' }]
+        };
+        const variableCodings: VariableCodingData[] = [
+          { id: 'a', sourceType: 'BASE', codes: [firstCode] },
+          { id: 'b', sourceType: 'BASE', codes: [{ id: 1, type: 'RESIDUAL_AUTO' }] },
+          { id: 'c', sourceType: 'BASE', codes: [{ id: 2, type: 'RESIDUAL_AUTO' }] },
+          derived
+        ];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        const suggestions = service.getVarInfoByCoding(derived)?.values?.map(v => v.value);
+        const result = CodingSchemeFactory.code([
+          { id: 'a', value: 'Apfel', status: 'VALUE_CHANGED' },
+          { id: 'b', value: 'Birne', status: 'VALUE_CHANGED' },
+          { id: 'c', value: null, status: 'NOT_REACHED' }
+        ], variableCodings).find(response => response.id === 'd');
+        return { result, suggestions };
+      }
+
+      [false, true].forEach(sort => {
+        it(`keeps the legacy INTENDED_INCOMPLETE code ID intact (SORT=${sort})`, () => {
+          const { result, suggestions } = evaluate({ id: 'INTENDED_INCOMPLETE', type: 'INTENDED_INCOMPLETE' }, sort);
+          const expected = sort ? '1_INTENDED_INCOMPLETE_x' : 'INTENDED_INCOMPLETE_1_x';
+          expect(result?.status).toBe('CODING_COMPLETE');
+          expect(result?.value).toBe(expected);
+          expect(suggestions).toContain(expected);
+          expect(suggestions).not.toContain('INTENDED_INCOMPLETE_x_x');
+        });
+
+        it(`excludes an invalid residual while allowing its source to be unreached (SORT=${sort})`, () => {
+          const { result, suggestions } = evaluate({ id: 'INVALID', type: 'RESIDUAL_AUTO' }, sort);
+          expect(result?.status).toBe('INVALID');
+          expect(result?.value).toBeNull();
+          expect(suggestions).not.toContain(sort ? '1_INVALID_x' : 'INVALID_1_x');
+          expect(suggestions).toContain(sort ? '1_x_x' : 'x_1_x');
+        });
+      });
+    });
+
     it('should retain four-source CONCAT_CODE combinations when partial credit is enabled', () => {
       const sources: VariableCodingData[] = ['a', 'b', 'c', 'd'].map(id => ({
         id,
@@ -490,7 +573,11 @@ describe('SchemerService', () => {
       expect((info as unknown as { values: unknown[] }).values.length).toBe(0);
     });
 
-    ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL'].forEach(option => {
+    [
+      'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL',
+      'TAKE_EMPTY_AS_ZERO_IF_PARTIAL',
+      'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL'
+    ].forEach(option => {
       it(`should include partial CONCAT_CODE values for ${option} without inventing x_x`, () => {
         const source: VariableCodingData = {
           id: 'zero', sourceType: 'BASE', codes: [{ id: 0, type: 'NO_CREDIT', score: 0 }]
