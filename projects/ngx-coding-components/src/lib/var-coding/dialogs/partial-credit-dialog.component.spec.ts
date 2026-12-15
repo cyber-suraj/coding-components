@@ -45,6 +45,7 @@ describe('rendered partial-credit source parameters', () => {
       expect(input).toBeDefined();
       expect(input!.checked).toBeFalse();
       expect(element.textContent).toContain('mindestens eine regulär kodierte Teilantwort');
+      expect(element.textContent?.includes('absichtlich unvollständig')).toBe(sourceType === 'CONCAT_CODE');
       input!.click();
       fixture.detectChanges();
       expect(fixture.componentInstance.data.sourceParameters.processing)

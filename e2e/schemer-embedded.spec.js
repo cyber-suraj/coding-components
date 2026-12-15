@@ -1954,6 +1954,107 @@ test('embedded Schemer saves source selections in the migrated Material dialog',
   })).toEqual({ sourceType: 'SUM_SCORE', sources: ['response_1', 'response_2'] });
 });
 
+test('embedded Schemer offers and saves partial concatenations for intended incomplete codes', async ({ page }) => {
+  const variables = ['02a', '02b'].map(makeVariable);
+  const bases = variables.map(({ id }) => ({
+    ...CodingFactory.createCodingVariable(id),
+    codes: [{ id: 0, type: 'INTENDED_INCOMPLETE' }]
+  }));
+  const derived = {
+    ...CodingFactory.createCodingVariable('02'),
+    sourceType: 'CONCAT_CODE',
+    deriveSources: variables.map(v => v.id),
+    codes: [{ id: 0, type: 'RESIDUAL', manualInstruction: 'Check both answers together' }]
+  };
+  const frame = await loadEmbeddedSchemer(page, {
+    ...makeStart(variables),
+    codingSchemeType: 'iqb@3.6',
+    codingScheme: JSON.stringify({ version: '3.6', variableCodings: [...bases, derived] })
+  });
+  await frame.locator('.var-list-entry').getByText('02', { exact: true }).click();
+  await frame.getByRole('button', { name: /Basis-\/Ableitungsparameter/ }).click();
+  const dialog = frame.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: /^Angezeigte Quellantworten/ }).check();
+  await dialog.getByRole('checkbox', { name: /^Leere ungültige Quellantworten/ }).check();
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await frame.getByRole('button', { description: 'Variableninformation / Kodierung generieren' }).click();
+  await expect(dialog.getByRole('option')).toHaveText(["'0_0'", "'0_x'", "'x_0'"]);
+  const saved = await page.evaluate(() => JSON.parse(window.received
+    .filter(message => message.type === 'vosSchemeChangedNotification').at(-1).codingScheme));
+  for (const other of [{ status: 'DISPLAYED', value: null }, { status: 'VALUE_CHANGED', value: '' }]) {
+    const outputs = CodingSchemeFactory.code([
+      { id: '02a', status: 'VALUE_CHANGED', value: 'CC' }, { id: '02b', ...other }
+    ], saved.variableCodings);
+    expect(outputs.find(r => r.id === '02')).toMatchObject({ value: '0_x', status: 'CODING_INCOMPLETE' });
+  }
+
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await frame.locator('.var-list-entry').getByText('02a', { exact: true }).click();
+  await frame.getByRole('button', { description: 'Schalte Wert ungültig', exact: true }).click();
+  await frame.locator('.var-list-entry').getByText('02', { exact: true }).click();
+  await frame.getByRole('button', { description: 'Variableninformation / Kodierung generieren' }).click();
+  await expect(dialog.getByRole('option')).toHaveText(["'x_0'"]);
+});
+
+async function checkPartialConcatenations(page, viaCopy) {
+  const variables = ['02a', '02b'].map(makeVariable);
+  const bases = variables.map(({ id }, index) => ({
+    ...CodingFactory.createCodingVariable(id),
+    codes: [{ id: index === 0 ? 0 : 11, type: 'INTENDED_INCOMPLETE' }]
+  }));
+  if (viaCopy) {
+    bases.push({
+      ...CodingFactory.createCodingVariable('copy'),
+      sourceType: 'COPY_VALUE',
+      deriveSources: ['02b'],
+      codes: [{ id: 11, type: 'INTENDED_INCOMPLETE' }]
+    });
+  }
+  const derived = {
+    ...CodingFactory.createCodingVariable('02'),
+    sourceType: 'CONCAT_CODE',
+    deriveSources: ['02a', viaCopy ? 'copy' : '02b'],
+    sourceParameters: { processing: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL'] },
+    codes: [{ id: 0, type: 'RESIDUAL', manualInstruction: 'Check both answers together' }]
+  };
+  const frame = await loadEmbeddedSchemer(page, {
+    ...makeStart(variables),
+    codingSchemeType: 'iqb@3.6',
+    codingScheme: JSON.stringify({ version: '3.6', variableCodings: [...bases, derived] })
+  });
+  const selectVariable = id => frame.locator('.var-list-entry').getByText(id, { exact: true }).click();
+  const dialog = frame.getByRole('dialog');
+  for (const asChanged of [true, false]) {
+    await selectVariable('02b');
+    await frame.getByRole('button', { name: /Basis-\/Ableitungsparameter/ }).click();
+    await dialog.getByRole('checkbox', { name: 'Angezeigt = Wert geändert' }).setChecked(asChanged);
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await selectVariable('02');
+    await frame.getByRole('button', { description: 'Variableninformation / Kodierung generieren' }).click();
+    await expect(dialog.getByRole('option')).toHaveText(asChanged
+      ? ["'0_11'", "'x_11'"] : ["'0_11'", "'0_x'", "'x_11'"]);
+    const saved = await page.evaluate(() => JSON.parse(window.received
+      .filter(message => message.type === 'vosSchemeChangedNotification').at(-1).codingScheme));
+    const outputs = CodingSchemeFactory.code([
+      { id: '02a', status: 'VALUE_CHANGED', value: 'CC' }, { id: '02b', status: 'DISPLAYED', value: null }
+    ], saved.variableCodings);
+    expect(outputs.find(r => r.id === '02')?.value).toBe(asChanged ? '0_11' : '0_x');
+    await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+}
+
+test('embedded Schemer updates partial concatenations after a base status change', async ({ page }) => {
+  await checkPartialConcatenations(page, false);
+});
+
+test('embedded Schemer updates partial concatenations through COPY_VALUE', async ({ page }) => {
+  await checkPartialConcatenations(page, true);
+});
+
 test('embedded Schemer keeps manual processing options after a temporary method change', async ({ page }) => {
   const variables = [makeVariable('response_1'), makeVariable('response_2')];
   const processing = ['TAKE_DISPLAYED_AS_VALUE_CHANGED', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED'];

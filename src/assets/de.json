@@ -123,6 +123,7 @@
     "TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL_CONCAT_CODE": "Angezeigte Quellantworten bei begonnener Bearbeitung durch x ersetzen",
     "TAKE_EMPTY_AS_ZERO_IF_PARTIAL_CONCAT_CODE": "Leere ungültige Quellantworten bei begonnener Bearbeitung durch x ersetzen",
     "TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL_CONCAT_CODE": "Nicht erreichte Quellantworten bei begonnener Bearbeitung durch x ersetzen",
+    "partial-credit-concat-help": "Auch eine Teilantwort mit dem Status „absichtlich unvollständig“ kann ihren Code beisteuern. Hat sie den Code 0 und wird eine angezeigte oder leere ungültige Antwort durch x ersetzt, entsteht etwa 0_x. Die Regeln der Gesamtvariable bestimmen die Bewertung. Für nicht erreichte Antworten ist mindestens eine regulär kodierte Teilantwort erforderlich. Ausstehende Kodierungen bleiben offen. Als leer gelten null, leerer Text und leere Listen. false und 0 sind Werte.",
     "partial-credit-help": "Der Ersatz erfolgt nur innerhalb dieser Ableitung und setzt mindestens eine regulär kodierte Teilantwort voraus. Vollständig unbearbeitete oder ausschließlich leere ungültige Antworten werden nicht automatisch bewertet. Ausstehende Kodierungen bleiben ausstehend. Als leer gelten null, leerer Text und leere Listen; false und 0 sind keine leeren Antworten.",
     "SORT": "Sortiere Werte",
     "SOLVER_EXPRESSION": "Ausdruck für Solver",

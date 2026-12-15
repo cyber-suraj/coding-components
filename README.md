@@ -71,8 +71,19 @@ upgraded independently of other iframe modules.
 In the source/derivation parameters of `SUM_SCORE`, `SUM_CODE` and `CONCAT_CODE`,
 three independent options allow displayed, empty invalid or unreached source
 responses to contribute to a partially answered task. Each is disabled by
-default. They require at least one regularly coded answer; completely
-unprocessed tasks retain their original status, and pending coding is deferred.
+default. Sums and replacements for unreached sources require at least one
+regularly coded answer. Completely unprocessed tasks retain their original
+status, and pending coding is deferred.
+
+For `CONCAT_CODE`, a source with status `INTENDED_INCOMPLETE` and a code
+also enables the selected replacements for displayed and empty invalid
+sources. The generator offers combinations such as `0_x` and `x_11`.
+If a base variable treats displayed or unreached answers as changed, that
+status cannot generate `x` for the base or its `COPY_VALUE` copies. A missing
+input affects all copies of that input together. Each copy keeps its own
+codes and can also mark an empty value invalid through its own rules.
+The combined variable's rules determine the final status, including manual
+coding if no automatic rule matches and the fallback is manual.
 
 The contribution is `0` for sums and `x` for concatenated codes (`0_x`, distinct
 from `0_0`). Only `null`, empty text and an empty list count as empty invalid

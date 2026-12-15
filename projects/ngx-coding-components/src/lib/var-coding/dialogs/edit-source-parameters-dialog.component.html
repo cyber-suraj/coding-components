@@ -52,7 +52,9 @@
         </mat-checkbox>
       }
     }
-    @if (data.sourceType === 'SUM_SCORE' || data.sourceType === 'SUM_CODE' || data.sourceType === 'CONCAT_CODE') {
+    @if (data.sourceType === 'CONCAT_CODE') {
+      <p role="note">{{ 'derive-processing.partial-credit-concat-help' | translate }}</p>
+    } @else if (data.sourceType === 'SUM_SCORE' || data.sourceType === 'SUM_CODE') {
       <p role="note">{{ 'derive-processing.partial-credit-help' | translate }}</p>
     }
     @if (data.sourceType === 'SOLVER') {
