@@ -1707,10 +1707,12 @@ for (const [marker, size] of [['armenian', 'large'], ['georgian', 'x-large'], ['
         };
         await checkCopy(editor);
         await frame.getByRole('button', { name: 'Speichern', exact: true }).click();
+        await expect(frame.getByRole('dialog')).toHaveCount(0);
         await checkCopy(view);
         await edit.click();
         await checkCopy(editor);
         await frame.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+        await expect(frame.getByRole('dialog')).toHaveCount(0);
       }
     }
   );
