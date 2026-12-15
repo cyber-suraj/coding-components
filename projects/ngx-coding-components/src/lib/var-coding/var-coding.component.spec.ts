@@ -875,6 +875,84 @@ describe('VarCodingComponent', () => {
     expect(component.varInfo?.values?.map(value => value.value)).toEqual(['0_0', '0_x', 'x_0']);
   });
 
+  describe('switching a copied value to another source', () => {
+    const sourceChange = (multiple: boolean, confirm: boolean | Subject<boolean>, hasReferences = true) => {
+      const coding: VariableCodingData = {
+        id: 'copy',
+        sourceType: 'COPY_VALUE',
+        deriveSources: ['b1'],
+        codes: [
+          {
+            id: 1,
+            ruleSets: [{
+              valueArrayPos: hasReferences ? 'ANY' : undefined,
+              rules: [{ method: 'MATCH', parameters: ['X'] }]
+            }]
+          },
+          {
+            id: 2,
+            ruleSets: hasReferences ? [{ valueArrayPos: 0, rules: [] }, { valueArrayPos: 'ANY_OPEN', rules: [] }] : []
+          }
+        ]
+      };
+      (schemerService.getVarInfoByCoding as jasmine.Spy).and.callFake((source: VariableCodingData) => ({
+        multiple: source.deriveSources?.[0] === 'b1' || multiple
+      }));
+      component.varCoding = coding;
+      component.updateVarInfo();
+      const emit = spyOn(component.varCodingChanged, 'emit');
+      dialogOpenSpy.and.returnValues(
+        { afterClosed: () => of({ selfAlias: 'new', sourceType: 'COPY_VALUE', deriveSources: ['b2'] }) },
+        { afterClosed: () => (typeof confirm === 'boolean' ? of(confirm) : confirm) }
+      );
+      component.editSourceParameters();
+      return { coding, emit };
+    };
+
+    it('removes all array references only after confirmation and preserves the rules', () => {
+      const { coding, emit } = sourceChange(false, true);
+      expect(dialogOpenSpy).toHaveBeenCalledTimes(2);
+      expect(coding.deriveSources).toEqual(['b2']);
+      expect(component.varInfo?.multiple).toBeFalse();
+      expect(coding.codes?.flatMap(code => code.ruleSets)).toEqual([
+        { rules: [{ method: 'MATCH', parameters: ['X'] }] }, { rules: [] }, { rules: [] }
+      ]);
+      expect(emit).toHaveBeenCalledOnceWith(coding);
+    });
+
+    it('leaves the source, alias and references intact on cancel', () => {
+      const { coding, emit } = sourceChange(false, false);
+      expect(coding.deriveSources).toEqual(['b1']);
+      expect(coding.alias).toBeUndefined();
+      expect(coding.codes?.[0].ruleSets?.[0].valueArrayPos).toBe('ANY');
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('ignores a late confirmation after selecting another variable', () => {
+      const confirmation = new Subject<boolean>();
+      const { coding, emit } = sourceChange(false, confirmation);
+      component.varCoding = CodingFactory.createCodingVariable('another');
+      confirmation.next(true);
+      expect(coding.deriveSources).toEqual(['b1']);
+      expect(coding.codes?.[0].ruleSets?.[0].valueArrayPos).toBe('ANY');
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('retains explicit references for another multiple source without prompting', () => {
+      const { coding } = sourceChange(true, false);
+      expect(dialogOpenSpy).toHaveBeenCalledTimes(1);
+      expect(coding.deriveSources).toEqual(['b2']);
+      expect(coding.codes?.[1].ruleSets?.[0].valueArrayPos).toBe(0);
+    });
+
+    it('does not prompt for legacy rule sets without array references', () => {
+      const { coding } = sourceChange(false, false, false);
+      expect(dialogOpenSpy).toHaveBeenCalledTimes(1);
+      expect(coding.deriveSources).toEqual(['b2']);
+      expect(coding.codes?.[0].ruleSets?.[0].valueArrayPos).toBeUndefined();
+    });
+  });
+
   it('editSourceParameters should apply dialog result and emit', () => {
     const emitSpy = spyOn(component.varCodingChanged, 'emit');
     (schemerService as unknown as { userRole: string }).userRole = 'RW_MAXIMAL';

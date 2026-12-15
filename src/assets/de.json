@@ -104,6 +104,11 @@
     "MANUAL": "Manuell"
   },
   "derive-processing": {
+    "remove-array-references": {
+      "title": "Arraybezüge entfernen?",
+      "content": "Die neue Quelle liefert nur einen Wert. Beim Wechsel werden die Arraybezüge aller Regelsätze dieser Variable entfernt. Bitte prüfen Sie anschließend die Regeln.",
+      "confirm": "Entfernen und speichern"
+    },
     "prompt": "Basis-/Ableitungsparameter",
     "TO_LOWER_CASE": "In Kleinbuchstaben umwandeln",
     "TO_NUMBER": "In Zahl umwandeln",

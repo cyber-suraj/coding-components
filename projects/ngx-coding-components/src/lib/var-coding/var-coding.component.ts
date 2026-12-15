@@ -570,19 +570,50 @@ export class VarCodingComponent implements OnInit, OnDestroy, OnChanges {
             return;
           }
 
-          Object.assign(this.varCoding, {
-            alias: selfAlias,
-            sourceType,
-            sourceParameters,
-            deriveSources
-          });
-
-          this.applySolverResidualAutoInstructionDefault();
-          this.updateVarInfo();
-          this.varCodingChanged.emit(this.varCoding);
+          this.applySourceParameters(prospectiveCoding);
         }
       });
     }
+  }
+
+  private applySourceParameters(prospectiveCoding: VariableCodingData): void {
+    const current = this.varCoding;
+    if (!current) return;
+    const save = () => {
+      const {
+        alias, sourceType, sourceParameters, deriveSources
+      } = prospectiveCoding;
+      Object.assign(current, {
+        alias, sourceType, sourceParameters, deriveSources
+      });
+      this.applySolverResidualAutoInstructionDefault();
+      this.updateVarInfo();
+      this.varCodingChanged.emit(current);
+    };
+    const arrayRuleSets = this.varInfo?.multiple ?
+      (current.codes || []).flatMap(code => code.ruleSets || [])
+        .filter(set => set.valueArrayPos !== undefined) : [];
+    if (!arrayRuleSets.length || this.schemerService.getVarInfoByCoding(prospectiveCoding)?.multiple !== false) {
+      save();
+      return;
+    }
+
+    const confirmation = this.confirmDialog.open(ConfirmDialogComponent, {
+      width: '500px',
+      autoFocus: false,
+      data: <ConfirmDialogData>{
+        title: this.translateService.instant('derive-processing.remove-array-references.title'),
+        content: this.translateService.instant('derive-processing.remove-array-references.content'),
+        confirmButtonLabel: this.translateService.instant('derive-processing.remove-array-references.confirm'),
+        showCancel: true
+      }
+    });
+    this.dialogContext.afterClosed(confirmation).subscribe(confirmed => {
+      this.changeDetector.markForCheck();
+      if (confirmed !== true) return;
+      arrayRuleSets.forEach(set => { delete set.valueArrayPos; });
+      save();
+    });
   }
 
   ngOnDestroy(): void {

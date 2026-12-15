@@ -34,6 +34,11 @@
     "error": "No source defined"
   },
   "derive-processing": {
+    "remove-array-references": {
+      "title": "Remove array references?",
+      "content": "The new source provides a single value. Switching sources will remove array references from all rule sets for this variable. Please review the rules afterwards.",
+      "confirm": "Remove and save"
+    },
     "prompt": "Base/derivation parameters",
     "TO_LOWER_CASE": "Convert to lower case",
     "TO_NUMBER": "Convert to number",
