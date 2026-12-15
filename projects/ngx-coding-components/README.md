@@ -10,6 +10,9 @@ Version 5 requires Angular 21, Tiptap 3.32 or later within major version 3, and
 ngx-tiptap 14.0.1 or later within major version 14. Update all Tiptap peers in the
 host together; version 4's Tiptap 2 peers cannot be mixed with this release.
 
+The current development version requires `@iqb/responses` from 5.6.0 within
+major version 5 and `@iqbspecs/coding-scheme` from 3.6.0 within major version 3.
+
 Existing coding schemes and rich-text instructions remain supported. The editor
 preserves repeated/non-breaking spaces, legacy formula attributes, embedded images
 and the existing 20px default on styled instruction text. The font-size extension
