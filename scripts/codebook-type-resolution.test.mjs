@@ -45,7 +45,7 @@ for (const resolution of ['Bundler', 'NodeNext']) {
       await symlink(resolve('node_modules/variable-info-v1'), join(consumer, 'node_modules/variable-info-v1'), 'dir');
       const source = join(consumer, 'consumer.mts');
       await writeFile(source, `
-        import { CodebookGenerator } from '@iqb/ngx-coding-components/codebook-generator';
+        import { CodebookGenerator, CodebookDocxGenerator } from '@iqb/ngx-coding-components/codebook-generator';
         import type { CodeBookContentSetting, UnitPropertiesForCodebook }
           from '@iqb/ngx-coding-components/codebook-models';
         import type { VariableInfo as Current } from '@iqbspecs/variable-info/variable-info.interface.js';
@@ -59,7 +59,11 @@ for (const resolution of ['Bundler', 'NodeNext']) {
           hasDerivedVars: true, hasGeneralInstructions: true, codeLabelToUpper: false,
           showScore: true, hideItemVarRelation: false };
         const output: Promise<Blob> = CodebookGenerator.generateCodebook(units, options, []);
-        void output;
+        declare const language: string;
+        const data = CodebookGenerator.getCodebookData(units, options, [], language);
+        const word: Promise<Blob> = CodebookDocxGenerator.generateDocx(data, options, language);
+        const english: Promise<Blob> = CodebookGenerator.generateCodebook(units, options, [], 'en');
+        void [output, word, english];
       `);
       expectTypeChecks(source, consumer, resolution);
     } finally {

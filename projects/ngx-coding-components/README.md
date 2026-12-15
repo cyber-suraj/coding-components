@@ -20,11 +20,33 @@ Direct callers of editor commands must use Tiptap 3's options object, for exampl
 `setContent(html, { emitUpdate: false })`. The whitespace extension accepts parser
 overrides through `parseOptions` on that same object.
 
+## Codebook exports in 5.1.0
+
+The generator uses `@iqb/responses` 5.6.0 or later within major version 5.
+Pass the interface language as the last argument for either Word or JSON.
+
+```ts
+import { CodebookGenerator } from '@iqb/ngx-coding-components/codebook-generator';
+
+const file = await CodebookGenerator.generateCodebook(units, options, missings, 'en');
+```
+
+Use `'en'` for English or `'de'` for German. Omitted and unknown languages
+select German. Word footers use `dd/MM/yyyy` in English and `dd.MM.yyyy` in
+German, independently of the system locale. Authored labels, instructions,
+rule parameters and missing profiles keep their original language.
+
+When generating the data and the document separately, pass the same language
+to `CodebookGenerator.getCodebookData(units, options, missings, language)`
+and `CodebookDocxGenerator.generateDocx(data, options, language)`. The first
+call formats labels and rules. The second formats the surrounding document
+and preserves the supplied data. Neither call requires Angular.
+
 ## Changes in 5.0.1
 
 - The Codebook export lets users select all units or only the units shown by the current filter.
 - Coding rules retain AND/OR changes after saving. Changing a derivation method clears options unsupported by the new method.
-- The library requires `@iqb/responses` 5.6.0 or later within major version 5. KaTeX 0.18.2 addresses [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
+- Version 5.0.1 requires `@iqb/responses` 5.5.0 or later within major version 5. KaTeX 0.18.2 addresses [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
 
 ## Key Components
 

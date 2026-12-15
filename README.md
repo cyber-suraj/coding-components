@@ -358,6 +358,10 @@ own translations.
 The dictionary also includes the `codebook.*` labels, tooltips and selection
 counts used by `CodebookExportComponent`; no Studio translation file is needed.
 
+The [Word and JSON generator](projects/ngx-coding-components/README.md#codebook-exports-in-510)
+accepts the language separately. Pass `'en'` as the last argument for English.
+German is the default even on systems using a different locale.
+
 Configure `TranslateModule.forRoot` once at the application root. The components
 reuse that translation service. If your application loads its own dictionaries,
 recursively merge the library dictionary as defaults and apply application texts

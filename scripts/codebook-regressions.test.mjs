@@ -24,7 +24,7 @@ async function render(api, description, generalInstruction = '') {
 }
 
 for (const [name, api] of [['ESM', esm], ['CJS', cjs]]) {
-  for (const criterion of ['<none>', 'A&B', '</p><img src="not-an-image">']) {
+  for (const criterion of ['<none>', 'A&B', '</p><img src="not-an-image">', 'Keine Regeln definiert.']) {
     test(`${name}: generated rule text stays literal in JSON and DOCX: ${criterion}`, async () => {
       const input = units([code('<p><em>MANUAL</em></p>', [
         { ruleOperatorAnd: true, rules: [{ method: 'MATCH', parameters: [criterion] }] }
