@@ -95,6 +95,28 @@ describe('CodeRulesComponent', () => {
     expect(CodingFactory.code({ ...response, value: ['69-70-#f9f871'] }, coding).code).toBe(41);
   });
 
+  it('applies OR per element when a new rule set is saved with strict or open matching', () => {
+    component.code = { id: 41, ruleSets: [] };
+    component.varInfo = { id: 'v1', multiple: true } as typeof component.varInfo;
+    component.addRuleSet();
+    const ruleSet = component.code.ruleSets![0];
+    ruleSet.ruleOperatorAnd = false;
+    ruleSet.rules = [{ method: 'MATCH', parameters: ['A'] }, { method: 'MATCH', parameters: ['B'] }];
+    const coding = CodingFactory.createCodingVariable('v1');
+    coding.codes = [component.code];
+    const evaluate = (value: string[]) => CodingFactory.code(
+      { id: 'v1', status: 'VALUE_CHANGED', value }, JSON.parse(JSON.stringify(coding))
+    );
+
+    expect(ruleSet.valueArrayPos).toBe('ANY');
+    expect(evaluate(['A', 'A']).code).toBe(41);
+    expect(evaluate(['A', 'B']).code).toBe(41);
+    expect(evaluate(['A', 'C']).status).toBe('CODING_INCOMPLETE');
+    ruleSet.valueArrayPos = 'ANY_OPEN';
+    expect(evaluate(['A', 'C']).code).toBe(41);
+    expect(evaluate(['C']).status).toBe('CODING_INCOMPLETE');
+  });
+
   it('opening and saving a legacy array reference preserves serialized coding and its result', () => {
     const coding = CodingFactory.createCodingVariable('v1');
     const ruleSet: RuleSet = {

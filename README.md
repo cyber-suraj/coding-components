@@ -467,9 +467,9 @@ The `schemer` UI is also published as a
 [Schemer plugin](https://iqb-specifications.github.io/concepts/plugins/schemer.html).
 
 The development build uses Schemer API 4.0.0, Variable Info 2.1 and plugin
-metadata 3.1. The released Schemer 2.9.0 uses API 3.2.0. Both edit Coding-Scheme
-3.5. The Angular library accepts Variable Info peers from 1.3.x through 1.x
-and from 2.1.x through 2.x and uses Responses 5.5.0 or a compatible 5.x release.
+metadata 3.1 with Coding-Scheme 3.6. The released Schemer 2.9.0 uses API 3.2.0
+and Coding-Scheme 3.5. The Angular library accepts Variable Info peers from 1.3.x through 1.x
+and from 2.1.x through 2.x and uses Responses 5.6.0 or a compatible 5.x release.
 Existing units keep their original spelling and optional extension fields.
 
 The HTML header and the serialized `metadata` in the ready notification carry
