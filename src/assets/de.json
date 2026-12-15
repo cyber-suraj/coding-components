@@ -104,6 +104,11 @@
     "MANUAL": "Manuell"
   },
   "derive-processing": {
+    "remove-array-references": {
+      "title": "Arraybezüge entfernen?",
+      "content": "Die neue Quelle liefert nur einen Wert. Beim Wechsel werden die Arraybezüge aller Regelsätze dieser Variable entfernt. Bitte prüfen Sie anschließend die Regeln.",
+      "confirm": "Entfernen und speichern"
+    },
     "prompt": "Basis-/Ableitungsparameter",
     "TO_LOWER_CASE": "In Kleinbuchstaben umwandeln",
     "TO_NUMBER": "In Zahl umwandeln",
@@ -203,6 +208,9 @@
       "label": "Position im Werte-Array",
       "title": "Position im Werte-Array ändern",
       "prompt": "Die Regeln beziehen sich auf alle vorhandenen Werte, mindestens einen Wert, eine bestimmte Position oder auf Summe bzw. Länge des Werte-Arrays.",
+      "legacy": "Bisherige Auswertung beibehalten",
+      "legacy-short": "Bisher",
+      "legacy-help": "Für jede Regel genügt ein passender Wert. Bei UND dürfen die Regeln auf unterschiedliche Werte zutreffen. Diese bestehende Einstellung bleibt erhalten, bis Sie eine andere Auswahl speichern.",
       "any": "Alle vorhandenen Werte müssen passen",
       "any-open": "Mindestens ein Wert muss passen",
       "any-help": "Zusätzliche nicht passende Werte verhindern einen Treffer. Beispiel: [passend, nicht passend] → kein Treffer.",

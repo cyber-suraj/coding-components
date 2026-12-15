@@ -1004,6 +1004,94 @@ test('embedded Schemer hands off the latest input before a host save without wai
     .toHaveValue('Latest input before host save');
 });
 
+test('embedded Schemer confirms removal of array references before switching to a scalar', async ({ page }) => {
+  const variables = [{ ...makeVariable('multi'), multiple: true }, makeVariable('scalar')];
+  const variableCodings = [
+    ...variables.map(v => CodingFactory.createCodingVariable(v.id)),
+    { ...CodingFactory.createCodingVariable('copy'), sourceType: 'COPY_VALUE', deriveSources: ['multi'] }
+  ];
+  const start = {
+    ...makeStart(variables),
+    codingSchemeType: 'iqb@3.6',
+    codingScheme: JSON.stringify({ version: '3.6', variableCodings })
+  };
+  const frame = await loadEmbeddedSchemer(page, start);
+  const saved = () => page.evaluate(() => JSON.parse(window.received
+    .filter(message => message.type === 'vosSchemeChangedNotification').at(-1)?.codingScheme || '{}').variableCodings);
+  const copy = async () => (await saved())?.find(coding => coding.id === 'copy');
+  const selector = 'code-rules .rule-set-index button';
+  await frame.locator('.var-list-entry').getByText('copy', { exact: true }).click();
+  await frame.getByRole('button', { description: 'Richtig-Code', exact: true }).click();
+  const field = frame.locator('code-rule-list textarea, code-rule-list input').first();
+  await field.fill('X');
+  await field.blur();
+  await expect.poll(async () => (await copy())?.codes[0]?.ruleSets[0].rules[0].parameters[0]).toBe('X');
+  expect((await copy()).codes[0].ruleSets[0].valueArrayPos).toBe('ANY');
+
+  for (const confirm of [false, true]) {
+    await expect(frame.locator(selector)).toHaveText('A A');
+    await frame.getByRole('button', { name: /Basis-\/Ableitungsparameter/ }).click();
+    await frame.getByRole('combobox', { name: 'Quell-Variablen' }).click();
+    for (const id of ['multi', 'scalar']) await frame.getByRole('option', { name: id, exact: true }).click();
+    await page.keyboard.press('Escape');
+    await frame.getByRole('button', { name: 'Speichern', exact: true }).click();
+    const dialog = frame.getByRole('dialog', { name: 'Arraybezüge entfernen?' });
+    await dialog.getByRole('button', { name: confirm ? 'Entfernen und speichern' : 'Abbrechen' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await copy()).deriveSources).toEqual([confirm ? 'scalar' : 'multi']);
+  }
+
+  await expect(frame.locator(selector)).toHaveCount(0);
+  const ruleSet = (await copy()).codes[0].ruleSets[0];
+  expect(ruleSet).not.toHaveProperty('valueArrayPos');
+  expect(ruleSet.rules[0]).toMatchObject({ method: 'MATCH', parameters: ['X'] });
+  const persisted = await saved();
+  expect(CodingSchemeFactory.validate(variables, persisted)
+    .filter(problem => problem.type === 'RULESET_VALUE_ARRAY_POS_INVALID')).toEqual([]);
+  const reopened = await loadEmbeddedSchemer(page, {
+    ...start, codingScheme: JSON.stringify({ version: '3.6', variableCodings: persisted })
+  });
+  await reopened.locator('.var-list-entry').getByText('copy', { exact: true }).click();
+  await expect(reopened.locator('code-rule-list textarea, code-rule-list input').first()).toHaveValue('X');
+  await expect(reopened.locator(selector)).toHaveCount(0);
+});
+
+test('embedded Schemer distinguishes legacy, ANY and ANY_OPEN after reopening', async ({ page }) => {
+  const variable = { ...makeVariable('marking'), multiple: true };
+  const coding = {
+    ...CodingFactory.createCodingVariable(variable.id),
+    codes: [{
+      id: 41,
+      type: 'NO_CREDIT',
+      score: 0,
+      ruleSets: [
+        { rules: [{ method: 'MATCH', parameters: ['A'] }] },
+        { valueArrayPos: 'ANY_OPEN', rules: [{ method: 'MATCH', parameters: ['B'] }] }
+      ]
+    }]
+  };
+  const start = {
+    ...makeStart([variable]),
+    codingSchemeType: 'iqb@3.5',
+    codingScheme: JSON.stringify({ version: '3.5', variableCodings: [coding] })
+  };
+  const frame = await loadEmbeddedSchemer(page, start);
+  const buttons = frame.locator('code-rules .rule-set-index button');
+  await expect(buttons).toHaveText(['A Bisher', 'A O']);
+  await buttons.first().click();
+  const dialog = frame.getByRole('dialog');
+  await dialog.getByText('Alle vorhandenen Werte müssen passen', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(buttons).toHaveText(['A A', 'A O']);
+  const message = await page.waitForFunction(() => window.received
+    .find(item => item.type === 'vosSchemeChangedNotification'));
+  const { codingScheme } = await message.jsonValue();
+  const sets = JSON.parse(codingScheme).variableCodings[0].codes[0].ruleSets;
+  expect(sets.map(set => set.valueArrayPos)).toEqual(['ANY', 'ANY_OPEN']);
+  const reopened = await loadEmbeddedSchemer(page, { ...start, codingScheme });
+  await expect(reopened.locator('code-rules .rule-set-index button')).toHaveText(['A A', 'A O']);
+});
+
 [
   {
     scope: 'rules within a rule set',

@@ -269,6 +269,11 @@
     "MANUAL": "Manual"
   },
   "derive-processing": {
+    "remove-array-references": {
+      "title": "Remove array references?",
+      "content": "The new source provides a single value. Switching sources will remove array references from all rule sets for this variable. Please review the rules afterwards.",
+      "confirm": "Remove and save"
+    },
     "prompt": "Base/derivation parameters",
     "TO_LOWER_CASE": "Convert to lower case",
     "TO_NUMBER": "Convert to number",
@@ -430,6 +435,9 @@
       "label": "Position in the value array",
       "title": "Change position in the value array",
       "prompt": "The rules apply to all existing values, at least one value, a specific position, or the sum or length of the value array.",
+      "legacy": "Keep existing evaluation",
+      "legacy-short": "Existing",
+      "legacy-help": "Each rule needs a matching value. With AND, different values may satisfy different rules. This existing setting is preserved until you save another selection.",
       "any": "All existing values must match",
       "any-open": "At least one value must match",
       "any-help": "Additional non-matching values prevent a match. Example: [matching, non-matching] → no match.",
