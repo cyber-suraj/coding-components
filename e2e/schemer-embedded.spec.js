@@ -1910,16 +1910,24 @@ test('embedded Schemer offers and saves partial concatenations for intended inco
   await expect(dialog.getByRole('option')).toHaveText(["'x_0'"]);
 });
 
-test('embedded Schemer updates partial concatenations after a base status change', async ({ page }) => {
+async function checkPartialConcatenations(page, viaCopy) {
   const variables = ['02a', '02b'].map(makeVariable);
   const bases = variables.map(({ id }, index) => ({
     ...CodingFactory.createCodingVariable(id),
     codes: [{ id: index === 0 ? 0 : 11, type: 'INTENDED_INCOMPLETE' }]
   }));
+  if (viaCopy) {
+    bases.push({
+      ...CodingFactory.createCodingVariable('copy'),
+      sourceType: 'COPY_VALUE',
+      deriveSources: ['02b'],
+      codes: [{ id: 11, type: 'INTENDED_INCOMPLETE' }]
+    });
+  }
   const derived = {
     ...CodingFactory.createCodingVariable('02'),
     sourceType: 'CONCAT_CODE',
-    deriveSources: variables.map(v => v.id),
+    deriveSources: ['02a', viaCopy ? 'copy' : '02b'],
     sourceParameters: { processing: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL'] },
     codes: [{ id: 0, type: 'RESIDUAL', manualInstruction: 'Check both answers together' }]
   };
@@ -1949,6 +1957,14 @@ test('embedded Schemer updates partial concatenations after a base status change
     await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
     await expect(dialog).toHaveCount(0);
   }
+}
+
+test('embedded Schemer updates partial concatenations after a base status change', async ({ page }) => {
+  await checkPartialConcatenations(page, false);
+});
+
+test('embedded Schemer updates partial concatenations through COPY_VALUE', async ({ page }) => {
+  await checkPartialConcatenations(page, true);
 });
 
 test('embedded Schemer keeps manual processing options after a temporary method change', async ({ page }) => {

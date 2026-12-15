@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import {
+  CodingFactory,
   CodingSchemeFactory,
   CodingSchemeProblem,
   CodingToTextMode,
@@ -40,9 +41,22 @@ interface StoredCopiedCode {
   code: CodeData;
 }
 
-interface ConcatContribution {
-  value: string;
-  kind: 'regular' | 'intended' | 'placeholder' | 'unreachedOnly';
+type ConcatContribution =
+  | { value: string; kind: 'regular' | 'intended' }
+  | { value: 'x'; kind: 'placeholder' | 'unreachedOnly'; origin: VariableCodingData };
+
+// A copy has its own codes but inherits missing statuses from the value it copies.
+function getCopyPath(id: string, byId: Map<string, VariableCodingData>): VariableCodingData[] {
+  const path = new Set<VariableCodingData>();
+  let coding = byId.get(id);
+  while (coding && !path.has(coding)) {
+    path.add(coding);
+    if (coding.sourceType !== 'COPY_VALUE') return [...path];
+    const sources = sourceIds(coding.deriveSources);
+    if (sources.length !== 1) return [];
+    coding = byId.get(sources[0]);
+  }
+  return [];
 }
 
 function getConcatContributions(codes: CodeData[]): ConcatContribution[] {
@@ -58,35 +72,50 @@ function getConcatContributions(codes: CodeData[]): ConcatContribution[] {
   });
 }
 
+function canInvalidateEmptyCopy(coding: VariableCodingData): boolean {
+  if (coding.sourceType !== 'COPY_VALUE' || !coding.codes?.some(code => code.id === 'INVALID')) return false;
+  // COPY_VALUE passes an empty list through and copies an empty scalar as null.
+  return [null, []].some(value => CodingFactory.code({ id: coding.id, status: 'VALUE_CHANGED', value }, coding)
+    .status === 'INVALID');
+}
+
 function getConcatPlaceholder(
-  source: VariableCodingData,
+  path: VariableCodingData[],
   processing: SourceProcessingType[]
 ): ConcatContribution | undefined {
   // Responses normalizes base statuses before evaluating the derived variable.
+  const source = path[path.length - 1];
   const base = source.sourceType === 'BASE' ? source.sourceParameters?.processing : undefined;
+  if (processing.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL')) {
+    // A copy can itself mark an empty value invalid without invalidating its input.
+    const origin = path.find(canInvalidateEmptyCopy) ?? source;
+    return { value: 'x', kind: 'placeholder', origin };
+  }
   const displayed = processing.includes('TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL') &&
     !base?.includes('TAKE_DISPLAYED_AS_VALUE_CHANGED');
-  if (displayed || processing.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL')) {
-    return { value: 'x', kind: 'placeholder' };
-  }
+  if (displayed) return { value: 'x', kind: 'placeholder', origin: source };
   if (processing.includes('TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL') &&
     !base?.includes('TAKE_NOT_REACHED_AS_VALUE_CHANGED')) {
-    return { value: 'x', kind: 'unreachedOnly' };
+    return { value: 'x', kind: 'unreachedOnly', origin: source };
   }
   return undefined;
 }
 
 function getConcatCodeValues(
-  sources: (VariableCodingData | undefined)[],
+  sources: string[],
+  codings: VariableCodingData[],
   processing: SourceProcessingType[] = []
 ): string[] {
-  const totalCodes = sources.reduce((count, source) => count + (source?.codes?.length || 0), 0);
+  const byId = new Map(codings.map(coding => [coding.id, coding]));
+  const totalCodes = sources.reduce((count, id) => count + (byId.get(id)?.codes?.length || 0), 0);
   if (totalCodes >= 10) return [];
+  const paths = sources.map(id => getCopyPath(id, byId));
+  if (paths.some(path => !path.length)) return [];
 
   let combinations: ConcatContribution[][] = [[]];
-  sources.forEach(source => {
-    const choices = getConcatContributions(source?.codes || []);
-    const placeholder = source && getConcatPlaceholder(source, processing);
+  paths.forEach(path => {
+    const choices = getConcatContributions(path[0].codes || []);
+    const placeholder = getConcatPlaceholder(path, processing);
     if (placeholder) choices.push(placeholder);
     if (choices.length === 1) {
       combinations.forEach(parts => parts.push(choices[0]));
@@ -101,6 +130,11 @@ function getConcatCodeValues(
     // An intended code can enable displayed and empty replacements, never an unreached-only one.
     if (!parts.some(part => part.kind === 'regular') &&
       (!parts.some(part => part.kind === 'intended') || parts.some(part => part.kind === 'unreachedOnly'))) return;
+    // A missing input cannot simultaneously supply a code through another copy.
+    const missing = new Set(parts.flatMap(part => ('origin' in part ? [part.origin] : [])));
+    if (missing.size && parts.some((part, i) => (
+      !('origin' in part) && paths[i].some(source => missing.has(source))
+    ))) return;
     const tokens = parts.map(part => part.value);
     if (sort) tokens.sort();
     values.add(tokens.join(DeriveConcatDelimiter));
@@ -239,8 +273,9 @@ export class SchemerService {
       }
     } else if (varCoding.sourceType === 'CONCAT_CODE') {
       if (sources.length > 0) {
-        const sourceCodings = sources.map(id => this.codingScheme?.variableCodings.find(coding => coding.id === id));
-        const values = getConcatCodeValues(sourceCodings, varCoding.sourceParameters?.processing);
+        const values = getConcatCodeValues(
+          sources, this.codingScheme?.variableCodings || [], varCoding.sourceParameters?.processing
+        );
         return <VariableInfoInput>{
           id: varCoding.id,
           alias: varCoding.alias,

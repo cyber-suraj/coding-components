@@ -500,7 +500,8 @@ describe('SchemerService', () => {
       function setup(
         baseProcessing: SourceProcessingType[],
         processing: SourceProcessingType[],
-        firstType: 'INTENDED_INCOMPLETE' | 'RESIDUAL_AUTO' = 'INTENDED_INCOMPLETE'
+        firstType: 'INTENDED_INCOMPLETE' | 'RESIDUAL_AUTO' = 'INTENDED_INCOMPLETE',
+        copySecond = false
       ) {
         const derived: VariableCodingData = {
           id: '02',
@@ -519,6 +520,16 @@ describe('SchemerService', () => {
           },
           derived
         ];
+        if (copySecond) {
+          variableCodings.splice(2, 0, {
+            id: 'copy',
+            sourceType: 'COPY_VALUE',
+            deriveSources: ['02b'],
+            codes: [{ id: 11, type: 'INTENDED_INCOMPLETE' }]
+          });
+          variableCodings[1].codes = [{ id: 9, type: 'RESIDUAL_AUTO' }];
+          derived.deriveSources = ['02a', 'copy'];
+        }
         service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
         function evaluate(status: 'DISPLAYED' | 'NOT_REACHED' | 'VALUE_CHANGED', value: string | null) {
           return CodingSchemeFactory.code([
@@ -527,6 +538,120 @@ describe('SchemerService', () => {
         }
         return { evaluate, values: service.getVarInfoByCoding(derived)?.values?.map(v => v.value) };
       }
+
+      it('uses the base status settings but the copy’s own codes for displayed and unreached answers', () => {
+        const cases = [
+          ['DISPLAYED', 'TAKE_DISPLAYED_AS_VALUE_CHANGED', displayed, 'INTENDED_INCOMPLETE'],
+          ['NOT_REACHED', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED', unreached, 'RESIDUAL_AUTO']
+        ] as const;
+        cases.forEach(([status, normalize, option, type]) => {
+          const converted = setup([normalize], [option], type, true);
+          expect(converted.evaluate(status, null)?.value).toBe('0_11');
+          expect(converted.values).toEqual(setup([normalize], [option], type).values);
+          expect(converted.values).not.toContain('0_x');
+          const unchanged = setup([], [option], type, true);
+          expect(unchanged.evaluate(status, null)?.value).toBe('0_x');
+          expect(unchanged.values).toContain('0_x');
+          const independent = setup([normalize], [option, empty], type, true);
+          expect(independent.evaluate('VALUE_CHANGED', '')?.value).toBe('0_x');
+          expect(independent.values).toContain('0_x');
+        });
+      });
+
+      it('replaces a shared missing input consistently across its copies', () => {
+        const base: VariableCodingData = {
+          id: 'a', sourceType: 'BASE', codes: [{ id: 0, type: 'INTENDED_INCOMPLETE' }]
+        };
+        const copy: VariableCodingData = {
+          id: 'b', sourceType: 'COPY_VALUE', deriveSources: ['a'], codes: [{ id: 11, type: 'INTENDED_INCOMPLETE' }]
+        };
+        const derived: VariableCodingData = {
+          id: 'd',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['a', 'b'],
+          sourceParameters: { processing: [displayed, empty] },
+          codes: [{ id: 1, type: 'RESIDUAL_AUTO' }]
+        };
+        const variableCodings = [base, copy, derived];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        const values = () => service.getVarInfoByCoding(derived)?.values?.map(v => v.value);
+        expect(values()).toEqual(['0_11']);
+
+        variableCodings.unshift(
+          { ...copy, id: 'sibling', codes: [{ id: 2, type: 'RESIDUAL_AUTO' }] },
+          { id: 'other', sourceType: 'BASE', codes: [{ id: 3, type: 'RESIDUAL_AUTO' }] }
+        );
+        derived.deriveSources = ['sibling', 'other', 'b'];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        const result = CodingSchemeFactory.code([
+          { id: 'a', value: null, status: 'DISPLAYED' }, { id: 'other', value: 'Y', status: 'VALUE_CHANGED' }
+        ], variableCodings).find(response => response.id === 'd');
+        expect(result?.value).toBe('x_3_x');
+        expect(values()).toEqual(['2_3_11', '2_x_11', 'x_3_x']);
+      });
+
+      it('keeps an empty replacement caused by the copy’s own invalid rule', () => {
+        const derived: VariableCodingData = {
+          id: 'd',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['a', 'b'],
+          sourceParameters: { processing: [empty] },
+          codes: [{ id: 1, type: 'RESIDUAL_AUTO' }]
+        };
+        const variableCodings: VariableCodingData[] = [
+          { id: 'a', sourceType: 'BASE', codes: [{ id: 0, type: 'INTENDED_INCOMPLETE' }] },
+          {
+            id: 'b',
+            sourceType: 'COPY_VALUE',
+            deriveSources: ['a'],
+            codes: [
+              { id: 'INVALID', type: 'NO_CREDIT', ruleSets: [{ rules: [{ method: 'IS_NULL' }] }] },
+              { id: 11, type: 'INTENDED_INCOMPLETE' }
+            ]
+          },
+          derived
+        ];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        const result = CodingSchemeFactory.code([
+          { id: 'a', value: 0, status: 'VALUE_CHANGED' }
+        ], variableCodings).find(response => response.id === 'd');
+        expect(result?.value).toBe('0_x');
+        const values = () => service.getVarInfoByCoding(derived)?.values?.map(v => v.value);
+        expect(values()).toEqual(['0_11', '0_x']);
+
+        // An invalid non-empty answer does not enable an independent empty replacement.
+        variableCodings[1].codes![0].ruleSets = [{ rules: [{ method: 'MATCH', parameters: ['A'] }] }];
+        service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+        expect(values()).toEqual(['0_11']);
+      });
+
+      it('follows copy chains and skips suggestions for broken or cyclic paths', () => {
+        const base: VariableCodingData = {
+          id: 'a', sourceType: 'BASE', sourceParameters: { processing: ['TAKE_DISPLAYED_AS_VALUE_CHANGED'] }
+        };
+        const first: VariableCodingData = { id: 'b', sourceType: 'COPY_VALUE', deriveSources: ['a'] };
+        const derived: VariableCodingData = {
+          id: 'd',
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['c', 'other'],
+          sourceParameters: { processing: [displayed, 'SORT'] }
+        };
+        const values = () => {
+          const variableCodings: VariableCodingData[] = [
+            base, first, {
+              ...first, id: 'c', deriveSources: ['b'], codes: [{ id: 2, type: 'RESIDUAL_AUTO' }]
+            },
+            { id: 'other', sourceType: 'BASE', codes: [{ id: 1, type: 'RESIDUAL_AUTO' }] }, derived
+          ];
+          service.setCodingScheme(new CodingScheme({ version: '3.6', variableCodings }));
+          return service.getVarInfoByCoding(derived)?.values?.map(v => v.value);
+        };
+        expect(values()).toEqual(['1_2', '2_x']);
+        first.deriveSources = ['missing'];
+        expect(values()).toEqual([]);
+        first.deriveSources = ['c'];
+        expect(values()).toEqual([]);
+      });
 
       it('keeps x only at positions where a displayed response stays displayed', () => {
         const { evaluate, values } = setup(['TAKE_DISPLAYED_AS_VALUE_CHANGED'], [displayed]);
