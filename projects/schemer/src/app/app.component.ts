@@ -4,6 +4,7 @@ import {
 import { Subject, takeUntil } from 'rxjs';
 
 import { createBaseCoding } from '@ngx-coding-components/services/schemer-varlist-utils';
+import { indexCodings, sourceIds } from '@ngx-coding-components/services/derived-variable-sources';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import {
@@ -20,6 +21,33 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { CodingScheme, CodingSchemeVersionMajor, CodingSchemeVersionMinor } from '@iqbspecs/coding-scheme';
 import { VeronaAPIService } from './verona-api.service';
+
+function syncHostVariables(variables: VariableInfoInput[], codings: CodingScheme['variableCodings']) {
+  if (!variables.length) return variables;
+  const byId = indexCodings(codings, 'id');
+  const aliases = indexCodings(codings, 'alias');
+  const unresolved = new Set<string>();
+  const hostNames = new Map(variables.map(v => [v.id, v.alias || v.id]));
+  // Pin references to renamed aliases while the original names are still available.
+  codings.forEach(coding => {
+    const refs = sourceIds(coding.deriveSources);
+    refs.forEach((ref, i) => {
+      if (byId.has(ref)) return;
+      const source = aliases.get(ref);
+      if (!source) unresolved.add(ref);
+      else if (hostNames.has(source.id) && hostNames.get(source.id) !== ref) refs[i] = source.id;
+    });
+  });
+  // A reused alias must not silently bind a previously missing or ambiguous reference.
+  const editorVariables = unresolved.size ? variables.map(v => (
+    v.alias && unresolved.has(v.alias) ? { ...v, alias: v.id } : v
+  )) : variables;
+  editorVariables.forEach(v => {
+    const base = byId.get(v.id);
+    if (base) base.alias = v.alias || v.id;
+  });
+  return editorVariables;
+}
 
 @Component({
   selector: 'app-root',
@@ -85,7 +113,6 @@ export class AppComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.ngUnsubscribe))
       .subscribe(message => {
         const variables = message.variables || [];
-        this.varList.set(variables);
         const { scheme: codings, versionStatus: compareVersionResult } = message;
         this.codings.set(codings);
         if (compareVersionResult !== 'OK') {
@@ -111,21 +138,13 @@ export class AppComponent implements OnInit, OnDestroy {
         }
         // Report stored references before the editor synchronizes aliases with the host.
         const mode = compareVersionResult === 'OK' ? 'load' : 'edit';
-        this.veronaAPIService.sendVosSchemeChangedNotification(codings, mode);
-        // Recovery needs the original alias namespace to identify each SOLVER source.
-        // The conflict resolution applies the host variables after the user's decision.
-        if (!analyzeVariableIdentifiers(variables, codings.variableCodings).hasProblems) {
-          variables.forEach(vi => {
-            let codingForBaseVariable;
-            if (codings.variableCodings) {
-              codingForBaseVariable = codings.variableCodings.find(v => v.id === vi.id);
-            }
-            if (codingForBaseVariable) {
-              codingForBaseVariable.alias = vi.alias || vi.id;
-            } else {
-              codings.variableCodings.push(createBaseCoding(vi));
-            }
-          });
+        this.veronaAPIService.sendVosSchemeChangedNotification(codings, mode, message.sources);
+        // Conflict recovery needs the original identifiers until the user decides.
+        if (analyzeVariableIdentifiers(variables, codings.variableCodings).hasProblems) {
+          this.varList.set(variables);
+        } else {
+          codings.variableCodings = message.sources;
+          this.varList.set(syncHostVariables(variables, message.sources));
         }
         const role = message.schemerConfig?.role;
         if (role) {

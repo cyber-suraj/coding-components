@@ -898,6 +898,61 @@ test('host updates replace mappings without saving on source removal or empty st
   expect(await page.evaluate(() => window.received.filter(m => m.type === 'vosSchemeChangedNotification'))).toEqual([]);
 });
 
+async function editLabelAndReopen(page, frame, start, expected) {
+  const label = frame.locator('var-coding .variable-details input').first();
+  await label.fill('Label only');
+  await label.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.received.at(-1)?.codingScheme)).toContain('Label only');
+  const { codingScheme, codingSchemeType, derivedVariables } = await page.evaluate(() => window.received.at(-1));
+  expect(derivedVariables).toEqual(expected);
+  await loadEmbeddedSchemer(page, { ...start, codingScheme, codingSchemeType });
+  await expect.poll(() => page.evaluate(() => window.loadedMappings.at(-1)?.derivedVariables)).toEqual(expected);
+  return JSON.parse(codingScheme).variableCodings;
+}
+
+test('activating a state updates its dependent mapping immediately and on later edits', async ({ page }) => {
+  const start = makeStart([makeVariable('other'), { ...makeVariable('a'), type: 'no-value' }]);
+  start.codingScheme = JSON.stringify({
+    version: '3.4',
+    variableCodings: [
+      CodingFactory.createBaseCodingVariable('a', 'BASE_NO_VALUE'),
+      { ...CodingFactory.createCodingVariable('d'), sourceType: 'COPY_VALUE', deriveSources: ['a'] }
+    ]
+  });
+  const frame = await loadEmbeddedSchemer(page, start);
+  const mapping = [{ id: 'd', basedOn: ['a'] }];
+  await expect.poll(() => page.evaluate(() => window.loadedMappings.at(-1)?.derivedVariables))
+    .toEqual([{ id: 'd', basedOn: [] }]);
+  await frame.locator('mat-icon').filter({ hasText: 'menu' }).first().click();
+  await frame.getByText('Aktiviere Basisvariable ohne Wert').click();
+  await frame.locator('mat-list-option').click();
+  await frame.getByRole('button', { name: 'Aktivieren', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.received.at(-1)?.derivedVariables)).toEqual(mapping);
+  const saved = await editLabelAndReopen(page, frame, start, mapping);
+  expect(saved.find(c => c.id === 'a').sourceType).toBe('BASE');
+});
+
+for (const [scenario, alias, expected] of [
+  ['swapped host aliases', 'right', [{ id: 'd', basedOn: ['a'] }]],
+  ['ambiguous stored aliases', 'left', []]
+]) {
+  test(`${scenario} preserve source identity through label edits and reopening`, async ({ page }) => {
+    const start = makeStart([{ ...makeVariable('a'), alias: 'right' }, { ...makeVariable('b'), alias: 'left' }]);
+    start.codingScheme = JSON.stringify({
+      version: '3.4',
+      variableCodings: [
+        { ...CodingFactory.createCodingVariable('a'), alias: 'left' },
+        { ...CodingFactory.createCodingVariable('b'), alias },
+        { ...CodingFactory.createCodingVariable('d'), sourceType: 'COPY_VALUE', deriveSources: ['left'] }
+      ]
+    });
+    const frame = await loadEmbeddedSchemer(page, start);
+    await expect.poll(() => page.evaluate(() => window.loadedMappings.at(-1)?.derivedVariables)).toEqual(expected);
+    const saved = await editLabelAndReopen(page, frame, start, expected);
+    expect(saved.find(c => c.id === 'd').deriveSources).toEqual([expected.length ? 'a' : 'left']);
+  });
+}
+
 test('malformed imported sources do not block editing or pollute independent mappings', async ({ page }) => {
   const start = makeStart([makeVariable('a')]);
   const copy = (id, deriveSources) => ({
