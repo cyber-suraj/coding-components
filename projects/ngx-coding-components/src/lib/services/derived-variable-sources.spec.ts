@@ -30,6 +30,19 @@ describe('derived variable source reporting', () => {
     expect(problems).toContain(jasmine.objectContaining({ type: 'CYCLIC_DERIVATION', variableId: 'a' }));
   });
 
+  it('reports every overlapping cycle member, including finished branches, but excludes dependents', () => {
+    const codings = [
+      derived('dependent', 'a', 'ok'), derived('a', 'b', 'c'), { ...derived('b', 'a'), alias: 'branch' },
+      derived('c', 'branch', 'ok'), derived('self', 'self'), derived('ok', 'answer'), base('answer')
+    ];
+    [codings, [...codings].reverse()].forEach(order => {
+      expect(analyzeDerivedSources(order).derivedVariables).toEqual([{ id: 'ok', basedOn: ['answer'] }]);
+      const problems = validateCodingScheme([{ id: 'answer', type: 'STRING' }], order);
+      expect(problems.filter(p => p.type === 'CYCLIC_DERIVATION').map(p => p.variableId).sort())
+        .toEqual(['a', 'branch', 'c', 'self']);
+    });
+  });
+
   it('rejects malformed imported lists and their dependents without changing other mappings or the input', () => {
     [{}, 17, 'a', ['a', null], { length: -1 }, ['']].forEach(deriveSources => {
       const codings: VariableCodingData[] = JSON.parse(JSON.stringify([

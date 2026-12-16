@@ -495,13 +495,23 @@ and omits that field from its outgoing messages. Scheme changes use
 ISO timestamps and the active session and include the historical `variables`
 list for existing hosts.
 
+Each accepted start and each edit replaces the host's entire
+`derivedVariables` mapping. A regular start sends a
+`vosSchemeChangedNotification` without `codingScheme` or `codingSchemeType`.
+Edits and existing version conversions still send the serialized scheme.
+A missing or empty scheme clears the mapping. Rejected starts leave the
+active session and its mapping intact.
+
 Each entry in `derivedVariables` uses the derived variable's technical ID.
 `basedOn` lists transitive base IDs in first-encounter order within the stored
 source lists. Technical IDs take precedence over aliases. A unique alias resolves
 to its ID. State variables (`BASE_NO_VALUE`) contribute zero IDs, so a complete
 state-only derivation has an empty list. Missing sources, ambiguous references
 and cycles invalidate the affected entry and its dependents. Other complete
-entries are still reported. An empty scheme sends an empty mapping.
+entries are still reported. A supplied host list limits the available bases
+and can supply bases absent from the scheme. An empty list excludes all bases.
+When the list is omitted, the scheme alone determines the available sources.
+The analysis reads stored source references without rewriting the scheme.
 
 **Host migration.** The Studio metadata reader at `25a08afa1` accepts this header.
 The Kodierbox upload at `f3fac3641` classifies this HTML as a general resource.

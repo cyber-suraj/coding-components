@@ -266,6 +266,42 @@ describe('VeronaAPIService', () => {
     ]);
   });
 
+  it('reports host-only bases and states without repairing conflicting or stale codings', () => {
+    const service = TestBed.inject(VeronaAPIService);
+    const post = spyOn(window.parent, 'postMessage');
+    const scheme = new CodingScheme({
+      version: '3.6',
+      variableCodings: [
+        {
+          id: 'a', alias: 'old', sourceType: 'BASE', page: 'p2'
+        },
+        { id: 'state', sourceType: 'BASE' },
+        { id: 'collision', sourceType: 'COPY_VALUE', deriveSources: ['a'] },
+        { id: 'child', sourceType: 'COPY_VALUE', deriveSources: ['collision'] },
+        { id: 'sum', sourceType: 'SUM_SCORE', deriveSources: ['b', 'old', 'state', 'b'] }
+      ]
+    });
+    const before = scheme.toString();
+    window.dispatchEvent(new MessageEvent('message', {
+      source: window.parent,
+      data: {
+        type: 'vosStartCommand',
+        sessionId: 'load',
+        variables: [
+          { id: 'a', alias: 'new', type: 'INTEGER' }, { id: 'b', type: 'INTEGER' },
+          { id: 'state', type: 'NO_VALUE' }, { id: 'collision', type: 'STRING' }
+        ]
+      }
+    }));
+    service.sendVosSchemeChangedNotification(scheme, 'load');
+    const message = post.calls.mostRecent().args[0];
+    expect(message.derivedVariables).toEqual([{ id: 'sum', basedOn: ['b', 'a'] }]);
+    expect(message.variables[0].page).toBe('p2');
+    expect(message.codingScheme).toBeUndefined();
+    expect(message.codingSchemeType).toBeUndefined();
+    expect(scheme.toString()).toBe(before);
+  });
+
   it('should not send scheme changes without a host session', () => {
     const service = TestBed.inject(VeronaAPIService);
     const postSpy = spyOn(window.parent, 'postMessage');

@@ -49,14 +49,26 @@ export function analyzeDerivedSources(codings: VariableCodingData[], baseIds?: R
   });
 
   // Keep the traversal stack on the heap: old schemes may contain long chains or cycles.
-  const path = new Map<VariableCodingData, number>();
-  const stack: { coding: VariableCodingData; refs: string[]; next: number; bases: Set<string>; valid: boolean }[] = [];
+  // Tarjan's component stack outlives individual DFS frames. A later sibling may
+  // refer to a finished branch that still belongs to the same cycle.
+  const pending = new Map<VariableCodingData, number>();
+  const members: VariableCodingData[] = [];
+  const stack: {
+    coding: VariableCodingData;
+    refs: string[];
+    next: number;
+    low: number;
+    bases: Set<string>;
+    valid: boolean;
+  }[] = [];
   function enter(coding: VariableCodingData) {
-    path.set(coding, stack.length);
+    const low = members.length;
+    pending.set(coding, low);
+    members.push(coding);
     const refs = sourceIds(coding.deriveSources);
     if (!refs.length) missing.add(coding);
     stack.push({
-      coding, refs, next: 0, bases: new Set(), valid: refs.length > 0
+      coding, refs, next: 0, low, bases: new Set(), valid: refs.length > 0
     });
   }
 
@@ -69,10 +81,19 @@ export function analyzeDerivedSources(codings: VariableCodingData[], baseIds?: R
       if (frame.next === refs.length) {
         resolved.set(frame.coding, frame.valid ? [...frame.bases] : null);
         stack.pop();
-        path.delete(frame.coding);
+        if (frame.low === pending.get(frame.coding)) {
+          const component = members.splice(frame.low);
+          component.forEach(member => {
+            pending.delete(member);
+            if (component.length > 1) cyclic.add(member);
+          });
+        } else {
+          const parent = stack[stack.length - 1];
+          parent.low = Math.min(parent.low, frame.low);
+        }
       } else {
         const source = resolve(refs[frame.next]);
-        if (source && !resolved.has(source) && !path.has(source)) {
+        if (source && !resolved.has(source) && !pending.has(source)) {
           enter(source);
         } else {
           frame.next += 1;
@@ -83,9 +104,9 @@ export function analyzeDerivedSources(codings: VariableCodingData[], baseIds?: R
             frame.valid = false;
             if (source === null) ambiguous.add(frame.coding);
             if (source === undefined) missing.add(frame.coding);
-            if (source && path.has(source)) {
-              stack.slice(path.get(source)).forEach(member => cyclic.add(member.coding));
-            }
+            if (source === frame.coding) cyclic.add(source);
+            const index = source && pending.get(source);
+            if (index != null) frame.low = Math.min(frame.low, index);
           }
         }
       }

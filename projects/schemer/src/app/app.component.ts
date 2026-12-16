@@ -108,8 +108,10 @@ export class AppComponent implements OnInit, OnDestroy {
               type: MessageType.warning
             }
           });
-          this.emitCodingSchemeChanged();
         }
+        // Report stored references before the editor synchronizes aliases with the host.
+        const mode = compareVersionResult === 'OK' ? 'load' : 'edit';
+        this.veronaAPIService.sendVosSchemeChangedNotification(codings, mode);
         // Recovery needs the original alias namespace to identify each SOLVER source.
         // The conflict resolution applies the host variables after the user's decision.
         if (!analyzeVariableIdentifiers(variables, codings.variableCodings).hasProblems) {

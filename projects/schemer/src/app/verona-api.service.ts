@@ -7,6 +7,7 @@ import {
   CodingSchemeVersionMinor
 } from '@iqbspecs/coding-scheme';
 import type { VariableInfoInput } from '@iqb/responses/variable-info';
+import { createBaseCoding } from '@ngx-coding-components/services/schemer-varlist-utils';
 import { analyzeDerivedSources, DerivedVariable } from '@ngx-coding-components/services/derived-variable-sources';
 
 export interface VariableInfoShort {
@@ -43,7 +44,7 @@ type PreparedStart = NonNullable<ReturnType<typeof prepareStartCommand>>;
 export class VeronaAPIService {
   sessionID: string = '';
   metadata: Record<string, unknown> = {};
-  private baseIds?: Set<string>;
+  private hostBases?: CodingScheme['variableCodings'];
   private _vosStartCommand = new Subject<PreparedStart>();
 
   // eslint-disable-next-line class-methods-use-this
@@ -69,9 +70,8 @@ export class VeronaAPIService {
       if (typeof message.sessionId !== 'string' || !message.sessionId.trim()) return;
       const start = prepareStartCommand(message);
       if (!start) return;
-      const baseIds = start.variables && new Set(start.variables.map(v => v.id));
       this.sessionID = start.sessionId;
-      this.baseIds = baseIds;
+      this.hostBases = start.variables?.map(createBaseCoding);
       this._vosStartCommand.next(start);
     } else if (['webpackOk', 'webpackClose'].indexOf(message.type) < 0) {
       // eslint-disable-next-line no-console
@@ -96,7 +96,27 @@ export class VeronaAPIService {
     });
   }
 
-  sendVosSchemeChangedNotification(scheme: CodingScheme | null): void {
+  private getDerivedVariables(codings: CodingScheme['variableCodings']): DerivedVariable[] {
+    if (!this.hostBases) return analyzeDerivedSources(codings).derivedVariables;
+
+    // A host can supply bases missing from the stored scheme. Include them only
+    // in the analysis, even when an identifier conflict blocks editor setup.
+    const available = new Set(this.hostBases.map(v => v.id));
+    const states = new Set(this.hostBases.filter(v => v.sourceType === 'BASE_NO_VALUE').map(v => v.id));
+    const stored = new Set<string>();
+    const sources = codings.map(c => {
+      if (c.sourceType !== 'BASE' && c.sourceType !== 'BASE_NO_VALUE') return c;
+      stored.add(c.id);
+      return states.has(c.id) ? { ...c, sourceType: 'BASE_NO_VALUE' as const } : c;
+    });
+    // Match each stored base once. Duplicate host IDs must remain ambiguous.
+    this.hostBases.forEach(v => {
+      if (!stored.delete(v.id)) sources.push(v);
+    });
+    return analyzeDerivedSources(sources, available).derivedVariables;
+  }
+
+  sendVosSchemeChangedNotification(scheme: CodingScheme | null, mode: 'edit' | 'load' = 'edit'): void {
     if (!this.sessionID) return;
     const newScheme = {
       variableCodings: scheme ? scheme.variableCodings : [],
@@ -106,9 +126,12 @@ export class VeronaAPIService {
       type: 'vosSchemeChangedNotification',
       sessionId: this.sessionID,
       timeStamp: new Date().toISOString(),
-      codingScheme: JSON.stringify(newScheme),
-      codingSchemeType: `iqb@${CodingSchemeVersionMajor}.${CodingSchemeVersionMinor}`,
-      derivedVariables: analyzeDerivedSources(newScheme.variableCodings, this.baseIds).derivedVariables,
+      // Studio and Kodierbox treat a serialized scheme as an edit.
+      ...(mode === 'edit' ? {
+        codingScheme: JSON.stringify(newScheme),
+        codingSchemeType: `iqb@${CodingSchemeVersionMajor}.${CodingSchemeVersionMinor}`
+      } : {}),
+      derivedVariables: this.getDerivedVariables(newScheme.variableCodings),
       variables: newScheme.variableCodings.map(c => ({
         id: c.id,
         alias: c.alias || c.id,
@@ -142,8 +165,8 @@ export interface VosSchemeChangedData {
   type: 'vosSchemeChangedNotification'
   sessionId: string,
   timeStamp: string,
-  codingScheme: string,
-  codingSchemeType: string,
+  codingScheme?: string,
+  codingSchemeType?: string,
   derivedVariables: DerivedVariable[],
   variables: VariableInfoShort[]
 }
