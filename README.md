@@ -495,13 +495,32 @@ and omits that field from its outgoing messages. Scheme changes use
 ISO timestamps and the active session and include the historical `variables`
 list for existing hosts.
 
+Each accepted start and each edit replaces the host's entire
+`derivedVariables` mapping. A regular start sends a
+`vosSchemeChangedNotification` without `codingScheme` or `codingSchemeType`.
+Edits and existing version conversions still send the serialized scheme.
+A missing or empty scheme clears the mapping. Rejected starts leave the
+active session and its mapping intact.
+
 Each entry in `derivedVariables` uses the derived variable's technical ID.
 `basedOn` lists transitive base IDs in first-encounter order within the stored
 source lists. Technical IDs take precedence over aliases. A unique alias resolves
 to its ID. State variables (`BASE_NO_VALUE`) contribute zero IDs, so a complete
 state-only derivation has an empty list. Missing sources, ambiguous references
 and cycles invalidate the affected entry and its dependents. Other complete
-entries are still reported. An empty scheme sends an empty mapping.
+entries are still reported. A supplied host list limits the available bases
+and can supply bases absent from the scheme. An empty list excludes all bases.
+When the list is omitted, the scheme alone determines the available sources.
+An existing coding determines the base type, so an activated variable stays
+active even if the host still supplies `NO_VALUE` on reopen.
+
+Before adopting changed host aliases, the editor replaces references to
+renamed, unambiguous aliases with their original technical IDs. SOLVER
+placeholders keep referring to the same sources when aliases change or
+swap, including fragment selectors and fallback policies. If a new
+alias would bind a missing or ambiguous reference to an existing base,
+the editor uses that base's ID as its display name and leaves the reference
+unresolved. Loading alone does not save these changes.
 
 **Host migration.** The Studio metadata reader at `25a08afa1` accepts this header.
 The Kodierbox upload at `f3fac3641` classifies this HTML as a general resource.

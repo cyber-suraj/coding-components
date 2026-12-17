@@ -5,7 +5,7 @@ import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { isSourceList } from './derived-variable-sources';
 import { analyzeVariableIdentifiers } from './schemer-identifier-validation';
 import { getCodingDependents, getRemovableOrphanBaseCodings, isEmptyVariableCoding } from './base-coding-cleanup';
-import { validateVariableList } from './variable-identifier-validation';
+import { validateVariableList, VariableIdentifiers } from './variable-identifier-validation';
 
 export type OrphanCodingDecision = 'TRANSFER' | 'START_EMPTY';
 
@@ -107,15 +107,15 @@ export const getOrphanCodingResolutionPlan = (
 };
 
 // Match the runtime's alias-first lookup, including technical IDs as fallback.
-const getSolverSourceId = (reference: string, codings: VariableCodingData[]): string => (
+const getSolverSourceId = (reference: string, codings: readonly VariableIdentifiers[]): string => (
   codings.find(coding => coding.alias === reference)?.id || reference
 );
 
-const remapSolverExpression = (
+export const remapSolverExpression = (
   expression: string,
-  codings: VariableCodingData[],
-  resolvedCodings: VariableCodingData[],
-  replacements: Map<string, VariableInfoInput>
+  codings: readonly VariableIdentifiers[],
+  resolvedCodings: readonly VariableIdentifiers[],
+  replacements?: ReadonlyMap<string, VariableInfoInput>
 ): string | null => {
   let canPreserveReferences = true;
   const resolvedExpression = expression.replace(/\$\{([^{}]+)\}/g, (token, content: string) => {
@@ -124,7 +124,7 @@ const remapSolverExpression = (
     if (!match) return token;
     const [, leadingSpace, reference, suffix] = match;
     const sourceId = getSolverSourceId(reference, codings);
-    const targetId = replacements.get(sourceId)?.id || sourceId;
+    const targetId = replacements?.get(sourceId)?.id || sourceId;
     if (getSolverSourceId(reference, resolvedCodings) === targetId) return token;
 
     const target = resolvedCodings.find(coding => coding.id === targetId);

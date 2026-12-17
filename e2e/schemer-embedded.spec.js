@@ -49,6 +49,12 @@ test.afterEach(async ({ page }) => {
   await page.evaluate(() => new Promise(resolve => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   }));
+  const loads = await page.evaluate(() => window.loadedMappings || []);
+  loads.forEach(message => {
+    expectVeronaMessage(message);
+    expect(Array.isArray(message.derivedVariables)).toBe(true);
+    expect(message.codingSchemeType).toBeUndefined();
+  });
   expect(runtimeErrors.get(page)).toEqual([]);
   const zones = await Promise.all(page.frames().map(frame => frame.evaluate(() => typeof window.Zone)));
   expect(zones.every(value => value === 'undefined')).toBe(true);
@@ -178,10 +184,15 @@ async function loadEmbeddedSchemer(
         ${process.env.SCHEMER_ARTIFACT ? `fetch('${src}').then(r => r.text()).then(html => {
           document.querySelector('iframe').srcdoc = html;
         });` : ''}
+        window.loadedMappings = [];
         window.received = [];
         addEventListener('message', event => {
           const frame = document.querySelector('iframe');
           if (event.source !== frame.contentWindow) return;
+          if (event.data.type === 'vosSchemeChangedNotification' && !('codingScheme' in event.data)) {
+            window.loadedMappings.push(event.data);
+            return;
+          }
           window.received.push(event.data);
           if (event.data.type === 'vosReadyNotification') {
             frame.contentWindow.postMessage(${JSON.stringify(start)}, '*');
@@ -844,6 +855,134 @@ test('invalid start sessions cannot replace a loaded Studio scheme', async ({ pa
   await expect(frame.locator('.var-list-entry')).toHaveText(['response_1', 'response_2']);
 });
 
+test('host updates replace mappings without saving on source removal or empty starts', async ({ page }) => {
+  const variables = [makeVariable('a'), makeVariable('b'), { ...makeVariable('state'), type: 'no-value' }];
+  const sum = (id, ...deriveSources) => ({
+    ...CodingFactory.createCodingVariable(id), sourceType: 'SUM_SCORE', deriveSources
+  });
+  const start = {
+    ...makeStart(variables),
+    codingSchemeType: 'iqb@3.5',
+    codingScheme: JSON.stringify({
+      version: '3.5',
+      variableCodings: [
+        CodingFactory.createCodingVariable('a'), CodingFactory.createCodingVariable('b'),
+        { ...CodingFactory.createCodingVariable('state'), sourceType: 'BASE_NO_VALUE' },
+        sum('part', 'b', 'a'), sum('total', 'part', 'b', 'state'), sum('stateOnly', 'state'),
+        sum('missing', 'a', 'gone'), sum('child', 'missing'), sum('x', 'y', 'z'), sum('y', 'x'), sum('z', 'y')
+      ]
+    })
+  };
+  await loadEmbeddedSchemer(page, start);
+  const stateOnly = { id: 'stateOnly', basedOn: [] };
+  const complete = [{ id: 'part', basedOn: ['b', 'a'] }, { id: 'total', basedOn: ['b', 'a'] }, stateOnly];
+  const steps = [
+    [start, complete],
+    [{ ...start, variables: variables.slice(1) }, [stateOnly]],
+    [start, complete],
+    [{ ...start, codingScheme: JSON.stringify({ version: '3.5', variableCodings: [] }) }, []],
+    [start, complete],
+    [{ type: 'vosStartCommand', sessionId: 'next' }, []]
+  ];
+  for (const [index, [command, expected]] of steps.entries()) {
+    if (index) {
+      await page.evaluate(m => document.querySelector('iframe').contentWindow.postMessage(m, '*'), command);
+    }
+    await expect.poll(() => page.evaluate(() => window.loadedMappings.length)).toBe(index + 1);
+    const message = await page.evaluate(() => window.loadedMappings.at(-1));
+    expectVeronaMessage(message);
+    expect(message.sessionId).toBe(command.sessionId);
+    expect(message.derivedVariables).toEqual(expected);
+    expect(message.codingSchemeType).toBeUndefined();
+  }
+  expect(await page.evaluate(() => window.received.filter(m => m.type === 'vosSchemeChangedNotification'))).toEqual([]);
+});
+
+async function editLabelAndReopen(page, frame, start, expected) {
+  const label = frame.locator('var-coding .variable-details input').first();
+  await label.fill('Label only');
+  await label.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.received.at(-1)?.codingScheme)).toContain('Label only');
+  const { codingScheme, codingSchemeType, derivedVariables } = await page.evaluate(() => window.received.at(-1));
+  expect(derivedVariables).toEqual(expected);
+  await loadEmbeddedSchemer(page, { ...start, codingScheme, codingSchemeType });
+  await expect.poll(() => page.evaluate(() => window.loadedMappings.at(-1)?.derivedVariables)).toEqual(expected);
+  return JSON.parse(codingScheme).variableCodings;
+}
+
+test('activating a state updates its dependent mapping immediately and on later edits', async ({ page }) => {
+  const start = makeStart([makeVariable('other'), { ...makeVariable('a'), type: 'no-value' }]);
+  start.codingScheme = JSON.stringify({
+    version: '3.4',
+    variableCodings: [
+      CodingFactory.createBaseCodingVariable('a', 'BASE_NO_VALUE'),
+      { ...CodingFactory.createCodingVariable('d'), sourceType: 'COPY_VALUE', deriveSources: ['a'] }
+    ]
+  });
+  const frame = await loadEmbeddedSchemer(page, start);
+  const mapping = [{ id: 'd', basedOn: ['a'] }];
+  await expect.poll(() => page.evaluate(() => window.loadedMappings.at(-1)?.derivedVariables))
+    .toEqual([{ id: 'd', basedOn: [] }]);
+  await frame.locator('mat-icon').filter({ hasText: 'menu' }).first().click();
+  await frame.getByText('Aktiviere Basisvariable ohne Wert').click();
+  await frame.locator('mat-list-option').click();
+  await frame.getByRole('button', { name: 'Aktivieren', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.received.at(-1)?.derivedVariables)).toEqual(mapping);
+  const saved = await editLabelAndReopen(page, frame, start, mapping);
+  expect(saved.find(c => c.id === 'a').sourceType).toBe('BASE');
+});
+
+for (const [scenario, alias, expected] of [
+  ['swapped host aliases', 'right', [{ id: 'd', basedOn: ['a'] }]],
+  ['ambiguous stored aliases', 'left', []]
+]) {
+  test(`${scenario} preserve source identity through label edits and reopening`, async ({ page }) => {
+    const start = makeStart([{ ...makeVariable('a'), alias: 'right' }, { ...makeVariable('b'), alias: 'left' }]);
+    start.codingScheme = JSON.stringify({
+      version: '3.4',
+      variableCodings: [
+        { ...CodingFactory.createCodingVariable('a'), alias: 'left' },
+        { ...CodingFactory.createCodingVariable('b'), alias },
+        { ...CodingFactory.createCodingVariable('d'), sourceType: 'COPY_VALUE', deriveSources: ['left'] }
+      ]
+    });
+    const frame = await loadEmbeddedSchemer(page, start);
+    await expect.poll(() => page.evaluate(() => window.loadedMappings.at(-1)?.derivedVariables)).toEqual(expected);
+    const saved = await editLabelAndReopen(page, frame, start, expected);
+    expect(saved.find(c => c.id === 'd').deriveSources).toEqual([expected.length ? 'a' : 'left']);
+  });
+}
+
+test('swapped host aliases preserve SOLVER operands through a label edit and reopening', async ({ page }) => {
+  const start = makeStart([{ ...makeVariable('a'), alias: 'right' }, { ...makeVariable('b'), alias: 'left' }]);
+  start.codingScheme = JSON.stringify({
+    version: '3.4',
+    variableCodings: [
+      { ...CodingFactory.createCodingVariable('a'), alias: 'left' },
+      { ...CodingFactory.createCodingVariable('b'), alias: 'right' },
+      {
+        ...CodingFactory.createCodingVariable('difference'),
+        sourceType: 'SOLVER',
+        deriveSources: ['a', 'b'],
+        // eslint-disable-next-line no-template-curly-in-string
+        sourceParameters: { processing: [], solverExpression: '${left} - ${right}' }
+      }
+    ]
+  });
+  const frame = await loadEmbeddedSchemer(page, start);
+  const mapping = [{ id: 'difference', basedOn: ['a', 'b'] }];
+  await expect.poll(() => page.evaluate(() => window.loadedMappings.at(-1)?.derivedVariables)).toEqual(mapping);
+  expect(await page.evaluate(() => window.received.some(m => m.codingScheme))).toBe(false);
+  const saved = await editLabelAndReopen(page, frame, start, mapping);
+  const difference = saved.find(c => c.id === 'difference');
+  expect(CodingSchemeFactory.deriveValue(saved, difference, [
+    { id: 'a', value: 10, status: 'VALUE_CHANGED' },
+    { id: 'b', value: 2, status: 'VALUE_CHANGED' }
+  ])).toMatchObject({ value: 8, status: 'VALUE_CHANGED' });
+  // eslint-disable-next-line no-template-curly-in-string
+  await expect(frame.locator('var-coding')).toContainText('${right} - ${left}');
+});
+
 test('malformed imported sources do not block editing or pollute independent mappings', async ({ page }) => {
   const start = makeStart([makeVariable('a')]);
   const copy = (id, deriveSources) => ({
@@ -880,6 +1019,7 @@ test('a rejected host update cannot send edits from the visible unit under a dif
   await expect.poll(() => page.evaluate(() => window.received
     .filter(m => m.codingScheme?.includes('Still editing the original unit')).map(m => m.sessionId)))
     .toContain(studioStart.sessionId);
+  expect(await page.evaluate(() => window.loadedMappings.map(m => m.sessionId))).toEqual([studioStart.sessionId]);
   expect(await page.evaluate(() => window.received.some(m => ['B', 'C'].includes(m.sessionId)))).toBe(false);
 });
 
@@ -1351,6 +1491,7 @@ test('starting empty preserves dependants and saves the manually repaired source
   await frame.locator('.var-list-entry').filter({ hasText: 'sum' }).click();
   await expect(frame.locator('.missing-source-notice')).toContainText('old-radio');
   await expect(frame.locator('.missing-source-notice')).toContainText('Formelausdruck');
+  expect(await page.evaluate(() => window.received.at(-1).derivedVariables)).toEqual([]);
   const reset = await page.evaluate(() => JSON.parse(window.received
     .filter(message => message.type === 'vosSchemeChangedNotification').at(-1).codingScheme));
   expect(reset.variableCodings).toEqual(expect.arrayContaining([
@@ -1371,6 +1512,8 @@ test('starting empty preserves dependants and saves the manually repaired source
   await expect(frame.locator('.missing-source-notice')).toHaveCount(0);
   const saved = await page.evaluate(() => window.received
     .filter(message => message.type === 'vosSchemeChangedNotification').at(-1).codingScheme);
+  expect(await page.evaluate(() => window.received.at(-1).derivedVariables))
+    .toEqual([{ id: 'derived', basedOn: ['current'] }]);
   expect(JSON.parse(saved).variableCodings.find(coding => coding.id === 'derived').deriveSources).toEqual(['current']);
   const persisted = JSON.parse(saved).variableCodings;
   expect(CodingSchemeFactory.deriveValue(persisted, persisted.find(coding => coding.id === 'derived'), [

@@ -105,6 +105,37 @@ describe('AppComponent Verona start commands', () => {
     expect(component.userRole()).toBe('RW_MAXIMAL');
   });
 
+  it('retains SOLVER fragments and fallback policies when a new host alias shadows a technical ID', () => {
+    const calculation = {
+      ...CodingFactory.createCodingVariable('total'),
+      sourceType: 'SOLVER',
+      deriveSources: ['a'],
+      // eslint-disable-next-line no-template-curly-in-string
+      sourceParameters: { processing: [], solverExpression: '${ a[0]:0:INC } + ${old} + ${a}' }
+    };
+    const start: VosStartCommand = {
+      type: 'vosStartCommand',
+      sessionId: 'renamed-source',
+      variables: [
+        { ...createVariable('a', 'number'), alias: 'current' },
+        { ...createVariable('b', 'number'), alias: 'a' }
+      ],
+      codingScheme: JSON.stringify({
+        version: '3.5',
+        variableCodings: [{ ...CodingFactory.createCodingVariable('a'), alias: 'old' }, calculation]
+      })
+    };
+    starts.next(start);
+    const loaded = component.codings()!;
+    starts.next({ ...start, codingScheme: loaded.toString() });
+    [loaded, component.codings()!].forEach(scheme => {
+      const total = scheme.variableCodings.find(c => c.id === 'total')!;
+      expect(total.deriveSources).toEqual(['a']);
+      // eslint-disable-next-line no-template-curly-in-string
+      expect(total.sourceParameters?.solverExpression).toBe('${ current[0]:0:INC } + ${current} + ${current}');
+    });
+  });
+
   (['TRANSFER', 'START_EMPTY'] as const).forEach(decision => {
     it(`preserves the original source namespace through a Verona orphan recovery with ${decision}`, () => {
       const source = { ...CodingFactory.createCodingVariable('response'), alias: 'Other' };

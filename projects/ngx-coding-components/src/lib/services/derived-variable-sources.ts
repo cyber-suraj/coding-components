@@ -14,7 +14,7 @@ export function sourceIds(value: unknown): string[] {
 }
 
 // Technical IDs take precedence over aliases in stored source references.
-function indexCodings(codings: VariableCodingData[], key: 'id' | 'alias') {
+export function indexCodings(codings: VariableCodingData[], key: 'id' | 'alias') {
   const index = new Map<string, VariableCodingData | null>();
   codings.forEach(coding => {
     const name = coding[key];

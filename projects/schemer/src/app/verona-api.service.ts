@@ -7,6 +7,7 @@ import {
   CodingSchemeVersionMinor
 } from '@iqbspecs/coding-scheme';
 import type { VariableInfoInput } from '@iqb/responses/variable-info';
+import { createBaseCoding } from '@ngx-coding-components/services/schemer-varlist-utils';
 import { analyzeDerivedSources, DerivedVariable } from '@ngx-coding-components/services/derived-variable-sources';
 
 export interface VariableInfoShort {
@@ -29,7 +30,15 @@ export function prepareStartCommand(message: VosStartCommand) {
     const versionStatus = codingScheme ? CodingScheme.checkVersion(input) : 'OK';
     const scheme = new CodingScheme(input);
     if (!scheme.variableCodings.every(c => typeof c.id === 'string')) return null;
-    return { ...message, scheme, versionStatus };
+    // Match each stored base once, retaining activated types and exposing duplicate IDs.
+    const stored = new Set(scheme.variableCodings
+      .filter(c => c.sourceType === 'BASE' || c.sourceType === 'BASE_NO_VALUE')
+      .map(c => c.id));
+    const extra = variables?.filter(v => !stored.delete(v.id)).map(createBaseCoding) || [];
+    const sources = [...scheme.variableCodings, ...extra];
+    return {
+      ...message, scheme, versionStatus, sources
+    };
   } catch {
     return null;
   }
@@ -96,7 +105,11 @@ export class VeronaAPIService {
     });
   }
 
-  sendVosSchemeChangedNotification(scheme: CodingScheme | null): void {
+  sendVosSchemeChangedNotification(
+    scheme: CodingScheme | null,
+    mode: 'edit' | 'load' = 'edit',
+    sources = scheme?.variableCodings || []
+  ): void {
     if (!this.sessionID) return;
     const newScheme = {
       variableCodings: scheme ? scheme.variableCodings : [],
@@ -106,9 +119,12 @@ export class VeronaAPIService {
       type: 'vosSchemeChangedNotification',
       sessionId: this.sessionID,
       timeStamp: new Date().toISOString(),
-      codingScheme: JSON.stringify(newScheme),
-      codingSchemeType: `iqb@${CodingSchemeVersionMajor}.${CodingSchemeVersionMinor}`,
-      derivedVariables: analyzeDerivedSources(newScheme.variableCodings, this.baseIds).derivedVariables,
+      // Studio and Kodierbox treat a serialized scheme as an edit.
+      ...(mode === 'edit' ? {
+        codingScheme: JSON.stringify(newScheme),
+        codingSchemeType: `iqb@${CodingSchemeVersionMajor}.${CodingSchemeVersionMinor}`
+      } : {}),
+      derivedVariables: analyzeDerivedSources(sources, this.baseIds).derivedVariables,
       variables: newScheme.variableCodings.map(c => ({
         id: c.id,
         alias: c.alias || c.id,
@@ -142,8 +158,8 @@ export interface VosSchemeChangedData {
   type: 'vosSchemeChangedNotification'
   sessionId: string,
   timeStamp: string,
-  codingScheme: string,
-  codingSchemeType: string,
+  codingScheme?: string,
+  codingSchemeType?: string,
   derivedVariables: DerivedVariable[],
   variables: VariableInfoShort[]
 }
