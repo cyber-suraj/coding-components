@@ -953,6 +953,36 @@ for (const [scenario, alias, expected] of [
   });
 }
 
+test('swapped host aliases preserve SOLVER operands through a label edit and reopening', async ({ page }) => {
+  const start = makeStart([{ ...makeVariable('a'), alias: 'right' }, { ...makeVariable('b'), alias: 'left' }]);
+  start.codingScheme = JSON.stringify({
+    version: '3.4',
+    variableCodings: [
+      { ...CodingFactory.createCodingVariable('a'), alias: 'left' },
+      { ...CodingFactory.createCodingVariable('b'), alias: 'right' },
+      {
+        ...CodingFactory.createCodingVariable('difference'),
+        sourceType: 'SOLVER',
+        deriveSources: ['a', 'b'],
+        // eslint-disable-next-line no-template-curly-in-string
+        sourceParameters: { processing: [], solverExpression: '${left} - ${right}' }
+      }
+    ]
+  });
+  const frame = await loadEmbeddedSchemer(page, start);
+  const mapping = [{ id: 'difference', basedOn: ['a', 'b'] }];
+  await expect.poll(() => page.evaluate(() => window.loadedMappings.at(-1)?.derivedVariables)).toEqual(mapping);
+  expect(await page.evaluate(() => window.received.some(m => m.codingScheme))).toBe(false);
+  const saved = await editLabelAndReopen(page, frame, start, mapping);
+  const difference = saved.find(c => c.id === 'difference');
+  expect(CodingSchemeFactory.deriveValue(saved, difference, [
+    { id: 'a', value: 10, status: 'VALUE_CHANGED' },
+    { id: 'b', value: 2, status: 'VALUE_CHANGED' }
+  ])).toMatchObject({ value: 8, status: 'VALUE_CHANGED' });
+  // eslint-disable-next-line no-template-curly-in-string
+  await expect(frame.locator('var-coding')).toContainText('${right} - ${left}');
+});
+
 test('malformed imported sources do not block editing or pollute independent mappings', async ({ page }) => {
   const start = makeStart([makeVariable('a')]);
   const copy = (id, deriveSources) => ({

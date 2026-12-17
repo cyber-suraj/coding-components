@@ -515,7 +515,9 @@ An existing coding determines the base type, so an activated variable stays
 active even if the host still supplies `NO_VALUE` on reopen.
 
 Before adopting changed host aliases, the editor replaces references to
-renamed, unambiguous aliases with their original technical IDs. If a new
+renamed, unambiguous aliases with their original technical IDs. SOLVER
+placeholders keep referring to the same sources when aliases change or
+swap, including fragment selectors and fallback policies. If a new
 alias would bind a missing or ambiguous reference to an existing base,
 the editor uses that base's ID as its display name and leaves the reference
 unresolved. Loading alone does not save these changes.

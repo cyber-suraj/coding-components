@@ -5,6 +5,7 @@ import { Subject, takeUntil } from 'rxjs';
 
 import { createBaseCoding } from '@ngx-coding-components/services/schemer-varlist-utils';
 import { indexCodings, sourceIds } from '@ngx-coding-components/services/derived-variable-sources';
+import { remapSolverExpression } from '@ngx-coding-components/services/orphan-coding-resolution';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import {
@@ -22,8 +23,12 @@ import type { VariableInfoInput } from '@iqb/responses/variable-info';
 import { CodingScheme, CodingSchemeVersionMajor, CodingSchemeVersionMinor } from '@iqbspecs/coding-scheme';
 import { VeronaAPIService } from './verona-api.service';
 
-function syncHostVariables(variables: VariableInfoInput[], codings: CodingScheme['variableCodings']) {
+function syncHostVariables(
+  variables: VariableInfoInput[], scheme: CodingScheme, codings: CodingScheme['variableCodings']
+) {
   if (!variables.length) return variables;
+  // SOLVER looks up aliases before IDs. Capture the old names before adding host-only bases.
+  const storedNames = scheme.variableCodings.map(({ id, alias }) => ({ id, alias }));
   const byId = indexCodings(codings, 'id');
   const aliases = indexCodings(codings, 'alias');
   const unresolved = new Set<string>();
@@ -46,6 +51,13 @@ function syncHostVariables(variables: VariableInfoInput[], codings: CodingScheme
     const base = byId.get(v.id);
     if (base) base.alias = v.alias || v.id;
   });
+  codings.forEach(coding => {
+    const params = coding.sourceParameters;
+    if (coding.sourceType !== 'SOLVER' || typeof params?.solverExpression !== 'string') return;
+    const expression = remapSolverExpression(params.solverExpression, storedNames, codings);
+    if (expression !== null) params.solverExpression = expression;
+  });
+  scheme.variableCodings = codings;
   return editorVariables;
 }
 
@@ -143,8 +155,7 @@ export class AppComponent implements OnInit, OnDestroy {
         if (analyzeVariableIdentifiers(variables, codings.variableCodings).hasProblems) {
           this.varList.set(variables);
         } else {
-          codings.variableCodings = message.sources;
-          this.varList.set(syncHostVariables(variables, message.sources));
+          this.varList.set(syncHostVariables(variables, codings, message.sources));
         }
         const role = message.schemerConfig?.role;
         if (role) {
