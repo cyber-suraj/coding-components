@@ -407,6 +407,24 @@ describe('schemer-code-ops', () => {
       ]);
     });
 
+    const residualTypes: CodeType[] = ['RESIDUAL', 'RESIDUAL_AUTO'];
+    residualTypes.forEach(type => {
+      it(`should preserve an invalid ${type} when normalising ids`, () => {
+        const list: CodeData[] = [
+          {
+            id: 'INVALID', type, label: '', score: 0
+          },
+          {
+            id: 9, type: 'FULL_CREDIT', label: '', score: 1
+          }
+        ];
+
+        sortCodes(list, orderOfCodeTypes, true);
+
+        expect(list.map(code => code.id)).toEqual([1, 'INVALID']);
+      });
+    });
+
     it('should normalise ids when requested', () => {
       const list: CodeData[] = [
         {
@@ -419,7 +437,7 @@ describe('schemer-code-ops', () => {
           id: 22, type: 'NO_CREDIT', label: '', score: 0
         } as unknown as CodeData,
         {
-          id: 0, type: 'RESIDUAL', label: '', score: 0
+          id: 27, type: 'RESIDUAL', label: '', score: 0
         } as unknown as CodeData
       ];
 

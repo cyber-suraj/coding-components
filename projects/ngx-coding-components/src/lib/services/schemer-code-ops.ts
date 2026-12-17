@@ -331,7 +331,9 @@ export const sortCodes = (
         if (allCodesOfType.length === 1) allCodesOfType[0].id = orderOfCodeTypes.indexOf(t) + 1;
       } else {
         const allResidualCodes = codeList.filter(c => ['RESIDUAL', 'RESIDUAL_AUTO'].includes(c.type as CodeType));
-        if (allResidualCodes.length === 1) allResidualCodes[0].id = 0;
+        if (allResidualCodes.length === 1 && typeof allResidualCodes[0].id === 'number') {
+          allResidualCodes[0].id = 0;
+        }
       }
     });
   }
